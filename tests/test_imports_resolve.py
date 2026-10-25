@@ -22,8 +22,15 @@ SKIP_PARTS = {".git", "__pycache__", ".venv", "node_modules"}
 LEGACY = "legacy"
 
 
+# Files written for the old flat scripts/ folder on the HPC: they import gaussianprocesstraining, evalmetrics, ... which only
+# exist there, so they cannot resolve inside this repo by design.
+FLAT_LAYOUT_DIRS = ("training/mdn/hpc",)
+
+
 def py_files():
-    return sorted(p for p in ROOT.rglob("*.py") if not (set(p.relative_to(ROOT).parts) & SKIP_PARTS))
+    return sorted(p for p in ROOT.rglob("*.py")
+                  if not (set(p.relative_to(ROOT).parts) & SKIP_PARTS)
+                  and not p.relative_to(ROOT).as_posix().startswith(FLAT_LAYOUT_DIRS))
 
 
 @lru_cache(maxsize=None)

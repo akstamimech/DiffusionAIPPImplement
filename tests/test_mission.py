@@ -339,6 +339,186 @@ class ImitationOnnxPlannerWrapper(unittest.TestCase):
         self.assertLess(max(errs), 0.01)                                  # fp32 ONNX == PyTorch to well under a centimeter
 
 
+class MDNOnnxPlannerWrapper(unittest.TestCase):
+    DIR = ROOT / "planners" / "mdn_onnx"
+    MODEL, DEPLOY = DIR / "new_MDN_1200_fp32.onnx", DIR / "new_MDN_1200_deploy.json"
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            import onnxruntime  # noqa: F401
+        except ImportError:
+            raise unittest.SkipTest("onnxruntime not installed")
+        if not cls.MODEL.exists():
+            raise unittest.SkipTest(f"{cls.MODEL.name} not found")
+
+    def belief(self):
+        rng = np.random.default_rng(5)
+        mean = np.clip(0.2 + 0.1 * rng.standard_normal((51, 51)), 0.0, 1.0)
+        var = np.clip(0.004 * rng.random((51, 51)), 1e-6, None)
+
+        class MapsBelief:
+            def mean_map(self):
+                return mean
+
+            def var_map(self):
+                return var
+        return MapsBelief(), mean, var
+
+    @staticmethod
+    def clamp(arr):
+        arr[:, 0] = np.clip(arr[:, 0], 4.0, 96.0)
+        arr[:, 1] = np.clip(arr[:, 1], 4.0, 96.0)
+        arr[:, 2] = np.clip(arr[:, 2], 10.0, 40.0)
+        return arr
+
+    def test_argmax_matches_the_plain_composition_of_reference_calls(self):
+        from planners.mdn_onnx.onnx_reference import Planner
+        from planners.mdn_onnx.planner import MDNOnnxPlanner
+
+        belief, mean, var = self.belief()
+        pose = (30.0, 44.0, 16.0)
+        plan = MDNOnnxPlanner(self.MODEL, self.DEPLOY, GRID, select="argmax", threads=1).plan(belief, pose)
+
+        net = Planner(self.MODEL, self.DEPLOY, threads=1)
+        position = np.asarray(pose, dtype=np.float64)
+        pi, components = net.predict_mixture(*net.build_inputs(mean, var, position))
+        waypoints = net.denormalize(components[int(np.argmax(pi))])
+        np.testing.assert_array_equal(plan.path, self.clamp(net.cubic_spline(position, waypoints)))
+        np.testing.assert_array_equal(plan.waypoints, self.clamp(waypoints))
+        self.assertEqual((plan.path.shape, plan.waypoints.shape), ((41, 3), (8, 3)))
+
+    def test_argmax_is_deterministic_and_every_plan_stays_inside_the_padded_field(self):
+        from planners.mdn_onnx.planner import MDNOnnxPlanner
+
+        belief, _, _ = self.belief()
+        for select in ("argmax", "sample"):
+            planner = MDNOnnxPlanner(self.MODEL, self.DEPLOY, GRID, select=select, seed=3, threads=1)
+            self.assertEqual(planner.z_range, (10.0, 40.0))
+            for pose in [(4.0, 4.0, 10.0), (96.0, 96.0, 40.0), (50.0, 2.0, 25.0)]:
+                plan = planner.plan(belief, pose)
+                for pts in (plan.path, plan.waypoints):
+                    self.assertTrue(np.all(pts[:, :2] >= 4.0) and np.all(pts[:, :2] <= 96.0))
+                    self.assertTrue(np.all(pts[:, 2] >= 10.0) and np.all(pts[:, 2] <= 40.0))
+        argmax = MDNOnnxPlanner(self.MODEL, self.DEPLOY, GRID, select="argmax", threads=1)
+        np.testing.assert_array_equal(argmax.plan(belief, (30.0, 44.0, 16.0)).path, argmax.plan(belief, (30.0, 44.0, 16.0)).path)
+
+    def test_sampling_follows_the_mixture_weights_and_the_seed(self):
+        from planners.mdn_onnx.planner import MDNOnnxPlanner
+
+        belief, _, _ = self.belief()
+        pose = (30.0, 44.0, 16.0)
+        make = lambda seed: MDNOnnxPlanner(self.MODEL, self.DEPLOY, GRID, select="sample", seed=seed, threads=1)
+        planner = make(1)
+        pi, components = planner.mixture(belief, pose)
+        flown = [self.clamp(c.copy()) for c in components]                                    # what each component becomes inside the padded field
+        counts = np.zeros(len(pi))
+        n = 400
+        for _ in range(n):
+            wp = planner.plan(belief, pose).waypoints
+            counts[int(np.argmin([np.abs(wp - f).max() for f in flown]))] += 1
+        np.testing.assert_allclose(counts / n, pi, atol=0.09)                                 # the draws follow pi (binomial s.d. <= 0.025)
+        np.testing.assert_array_equal(make(7).plan(belief, pose).path, make(7).plan(belief, pose).path)
+        paths = {tuple(make(s).plan(belief, pose).path.ravel()[:5]) for s in range(12)}
+        if (pi > 0.1).sum() > 1:                                                              # a belief where the mixture is genuinely split
+            self.assertGreater(len(paths), 1)
+
+    def test_rejects_an_unknown_selection_rule(self):
+        from planners.mdn_onnx.planner import MDNOnnxPlanner
+
+        with self.assertRaisesRegex(ValueError, "select must be one of"):
+            MDNOnnxPlanner(self.MODEL, self.DEPLOY, GRID, select="median")
+
+    def test_reference_cases_reproduce_the_pytorch_mixture(self):
+        cases = self.DIR / "new_MDN_1200_reference_cases.npz"
+        if not cases.exists():
+            self.skipTest("reference cases not built")
+        from planners.mdn_onnx.onnx_reference import selftest
+
+        errs, pi_errs = selftest(self.MODEL, self.DEPLOY, cases, return_pi_errors=True)
+        self.assertLess(max(errs), 0.01)                                  # fp32 ONNX == PyTorch to well under a centimeter, every component
+        self.assertLess(max(pi_errs), 1e-4)
+
+
+class MDNPlannerTests(unittest.TestCase):
+    CHECKPOINT = ROOT / "planners" / "mdn" / "checkpoints" / "new_MDN_1200.pth"
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            import torch  # noqa: F401
+        except ImportError:
+            raise unittest.SkipTest("torch not installed")
+        if not cls.CHECKPOINT.exists():
+            raise unittest.SkipTest(f"{cls.CHECKPOINT.name} not found")
+        from planners.mdn.planner import MDNPlanner, import_mdn_module
+        cls.module = import_mdn_module()
+        cls.planner = MDNPlanner(GRID, select="argmax", module=cls.module)
+        rng = np.random.default_rng(5)
+        mean = np.clip(0.2 + 0.1 * rng.standard_normal((51, 51)), 0.0, 1.0)
+        var = np.clip(0.004 * rng.random((51, 51)), 1e-6, None)
+
+        class MapsBelief:
+            def mean_map(self):
+                return mean
+
+            def var_map(self):
+                return var
+        cls.belief = MapsBelief()
+        cls.pose = (30.0, 44.0, 16.0)
+
+    def test_mixture_is_a_distribution_over_four_trajectories(self):
+        pi, means, _ = self.planner.mixture(self.belief, self.pose)
+        self.assertEqual((tuple(pi.shape), tuple(means.shape)), ((4,), (4, 3, 8)))
+        self.assertAlmostEqual(float(pi.sum()), 1.0, places=5)
+        self.assertEqual(self.planner.num_components, 4)
+
+    def test_argmax_flies_the_most_likely_component(self):
+        pi, means, position_world = self.planner.mixture(self.belief, self.pose)
+        plan = self.planner.plan(self.belief, self.pose)
+        expected = self.planner.to_plan(means[int(pi.argmax())], position_world, 0.0)
+        np.testing.assert_array_equal(plan.waypoints, expected.waypoints)
+        np.testing.assert_array_equal(plan.path, expected.path)
+        again = self.planner.plan(self.belief, self.pose)
+        np.testing.assert_array_equal(plan.path, again.path)                     # deterministic
+
+    def test_sampling_always_returns_one_of_the_components_never_a_blend(self):
+        import torch
+        from planners.mdn.planner import MDNPlanner
+        sampler = MDNPlanner(GRID, select="sample", module=self.module)
+        pi, means, position_world = sampler.mixture(self.belief, self.pose)
+        candidates = [sampler.to_plan(means[k], position_world, 0.0).waypoints for k in range(4)]
+        torch.manual_seed(0)
+        for _ in range(30):
+            wp = sampler.plan(self.belief, self.pose).waypoints
+            self.assertTrue(any(np.array_equal(wp, c) for c in candidates))
+        torch.manual_seed(3)
+        a = sampler.plan(self.belief, self.pose).path
+        torch.manual_seed(3)
+        b = sampler.plan(self.belief, self.pose).path
+        np.testing.assert_array_equal(a, b)                                      # same seed, same draw
+
+    def test_plans_stay_inside_the_padded_field_and_altitude_band(self):
+        self.assertEqual(self.planner.z_range, (10.0, 40.0))
+        for pose in [(4.0, 4.0, 10.0), (96.0, 96.0, 40.0), (50.0, 2.0, 25.0)]:
+            plan = self.planner.plan(self.belief, pose)
+            for pts in (plan.path, plan.waypoints):
+                self.assertTrue(np.all(pts[:, :2] >= 4.0) and np.all(pts[:, :2] <= 96.0))
+                self.assertTrue(np.all(pts[:, 2] >= 10.0) and np.all(pts[:, 2] <= 40.0))
+
+    def test_checkpoint_with_another_component_count_is_refused_clearly(self):
+        import tempfile
+        import torch
+        from planners.mdn.planner import MDNPlanner
+        state = dict(torch.load(self.CHECKPOINT, map_location="cpu", weights_only=False)["model_state_dict"])
+        state["mixturehead.logit_mlp.3.weight"] = state["mixturehead.logit_mlp.3.weight"][:3].clone()   # looks like K = 3
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "k3.pth"
+            torch.save({"model_state_dict": state}, bad)
+            with self.assertRaisesRegex(ValueError, "mixture components"):
+                MDNPlanner(GRID, checkpoint_path=bad, module=self.module)
+
+
 class Int16Models(unittest.TestCase):
     """The 16-bit models must stay within centimeters (imitation) / decimeters (diffusion, 20 sampling steps) of PyTorch."""
 
@@ -354,6 +534,15 @@ class Int16Models(unittest.TestCase):
             self.skipTest("int16 model not built")
         from planners.imitatetrans_onnx.onnx_reference import selftest
         self.assertLess(max(selftest(d / "new_imitate_1200_int16.onnx", d / "new_imitate_1200_deploy.json", d / "new_imitate_1200_reference_cases.npz")), 0.25)
+
+    def test_mdn_int16_reproduces_reference_cases(self):
+        d = ROOT / "planners" / "mdn_onnx"
+        if not (d / "new_MDN_1200_int16.onnx").exists():
+            self.skipTest("int16 model not built")
+        from planners.mdn_onnx.onnx_reference import selftest
+        errs, pi_errs = selftest(d / "new_MDN_1200_int16.onnx", d / "new_MDN_1200_deploy.json", d / "new_MDN_1200_reference_cases.npz", return_pi_errors=True)
+        self.assertLess(max(errs), 0.5)                                   # measured worst case over 1024 held-out conditions: 0.37 m
+        self.assertLess(max(pi_errs), 0.02)
 
     def test_diffusion_int16_reproduces_reference_cases(self):
         d = ROOT / "planners" / "diffusion_onnx"

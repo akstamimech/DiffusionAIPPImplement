@@ -28,6 +28,8 @@ only adds its own.
 | `diffusion_onnx/` | the same policy through onnxruntime | [README](diffusion_onnx/README.md); the one that runs on the drone |
 | `imitatetrans/` | imitation baseline, PyTorch | one forward pass, no sampling |
 | `imitatetrans_onnx/` | the same policy through onnxruntime | [README](imitatetrans_onnx/README.md); one network call per plan |
+| `mdn/` | mixture density network, PyTorch | [README](mdn/README.md); imitation network with a mixture head; picks one of K trajectories |
+| `mdn_onnx/` | the same policy through onnxruntime | [README](mdn_onnx/README.md); one network call per plan; fp32, INT8, 16 bit |
 | `cmaes/` | the expert | lattice grid search, then CMA-ES; needs the covariance |
 | `realgreedy/` | greedy | `cmaes/` with horizon 1 and a chunk of 5 |
 | `greedygradient/` | greedy | straight at the best lattice point, replan on arrival |

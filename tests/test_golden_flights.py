@@ -71,6 +71,26 @@ PLANNERS = {
         "env": {"ONNX_MODEL": str(ROOT / "planners" / "imitatetrans_onnx" / "new_imitate_1200_fp32.onnx")},
         "scenarios": {"map5_45": {"SELECTED_MAP": "5", "TIMEALLOTED": "45"}},
     },
+    # No legacy script exists for the MDN planner: these goldens were recorded from the planner itself. RUN_SEED makes the
+    # "sample" draws repeatable; map 41 was not in the training set and has several replans where the mixture is uncertain.
+    "mdn": {
+        "script": "planners/mdn/run.py",
+        "env": {"RUN_SEED": "1"},
+        "scenarios": {
+            "map5_45_argmax": {"SELECTED_MAP": "5", "TIMEALLOTED": "45", "MDN_SELECT": "argmax"},
+            "map41_150_sample": {"SELECTED_MAP": "41", "TIMEALLOTED": "150", "MDN_SELECT": "sample"},
+        },
+    },
+    # The ONNX MDN planner, fp32 network. The argmax flight is the PyTorch planner's `mdn/map5_45_argmax` flight, pose for pose; the
+    # sampled flight draws with numpy's generator (the PyTorch planner uses torch's), so it has a golden of its own.
+    "mdn_onnx": {
+        "script": "planners/mdn_onnx/run.py",
+        "env": {"ONNX_MODEL": str(ROOT / "planners" / "mdn_onnx" / "new_MDN_1200_fp32.onnx"), "RUN_SEED": "1"},
+        "scenarios": {
+            "map5_45_argmax": {"SELECTED_MAP": "5", "TIMEALLOTED": "45", "MDN_SELECT": "argmax"},
+            "map41_150_sample": {"SELECTED_MAP": "41", "TIMEALLOTED": "150", "MDN_SELECT": "sample"},
+        },
+    },
     "imitatetrans": {
         "script": "planners/imitatetrans/run.py",
         "scenarios": {

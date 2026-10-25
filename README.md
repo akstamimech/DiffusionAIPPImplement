@@ -52,6 +52,8 @@ that matter (cells above or below some threshold of interest).
 | `planners/diffusion_onnx/` | the same policy exported to ONNX (fp32, INT8) for the drone ([README](planners/diffusion_onnx/README.md)) |
 | `planners/imitatetrans/` | imitation baseline: a transformer regresses the expert waypoints in one pass (weights in its `checkpoints/`) |
 | `planners/imitatetrans_onnx/` | the same policy exported to ONNX (fp32, INT8), one network call per plan ([README](planners/imitatetrans_onnx/README.md)) |
+| `planners/mdn/` | mixture density network: the imitation network with a Gaussian-mixture head, flies one of K predicted trajectories |
+| `planners/mdn_onnx/` | the same policy exported to ONNX (fp32, INT8, 16 bit), one network call per plan ([README](planners/mdn_onnx/README.md)) |
 | `planners/cmaes/` | the expert: lattice grid search, then CMA-ES refinement |
 | `planners/realgreedy/` | CMA-ES with a one-waypoint horizon, replanned every 5 steps |
 | `planners/greedygradient/` | fly straight at the best lattice point, replan on arrival |
