@@ -69,9 +69,9 @@ def fig14(rows, order, path, horizon, dashed_200=False):
     grid = np.linspace(0, horizon, 301)
     fig, axes = plt.subplots(1, 2, figsize=(16, 6.2))
     fig.suptitle("Occupied-region performance over clock time", fontsize=20, y=0.99)
-    lows = []
     for ax, key, title, ylab in ((axes[0], "_v", "Occupied-region variance", "Occupied variance left (%)"),
                                  (axes[1], "_rr", "Occupied RMSE", "Occupied RMSE left (%)")):
+        lows = []
         for lab in order:
             m = curve_matrix(rows, lab, "_t", key, grid)
             if m is None:
