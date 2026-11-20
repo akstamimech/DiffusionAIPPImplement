@@ -67,7 +67,17 @@ def out_dir(results, j):
 
 def done(results, j):
     d = out_dir(results, j)
-    return d is not None and (d / f"map_{j['map']}_summary.json").exists()
+    summary = d / f"map_{j['map']}_summary.json" if d is not None else None
+    if summary is None or not summary.exists():
+        return False
+    try:
+        s = json.loads(summary.read_text())
+        if s.get("wallclock_seconds", 0) > 0 and s["flight_seconds"] > 1.5 * s["wallclock_seconds"] + 120:
+            d.rename(d.with_name(d.name + "_INVALID"))             # the machine slept mid-flight: the timing is meaningless, run it again
+            return False
+    except Exception:
+        return False
+    return True
 
 
 def run_job(results, j, core, args):
