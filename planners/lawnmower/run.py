@@ -22,7 +22,7 @@ from sim.flight import GRID
 def main():
     settings = FlightSettings.from_env(
         output_prefix="lawnmower", plot_label="Lawnmower",
-        selected_map=55, timealloted=400,
+        selected_map=55, timealloted=4000,
     )
     planner = LawnmowerPlanner(GRID, altitude=settings.init_altitude)
     run_flight(planner, settings, follower=SweepFollower(GRID, planner.z_range))

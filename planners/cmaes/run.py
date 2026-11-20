@@ -26,7 +26,7 @@ from sim.flight import GRID
 def main():
     settings = FlightSettings.from_env(
         output_prefix="classic", plot_label="",
-        selected_map=11, timealloted=300, execution_chunk=40,
+        selected_map=11, timealloted=4000, execution_chunk=40,
     )
     planner = CMAESPlanner(
         GRID,

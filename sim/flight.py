@@ -188,8 +188,20 @@ def run_flight(planner, settings: FlightSettings, follower: Optional[PathFollowe
     variance_history = [initial_total_variance]
     print(f"Map {selected_map}: Initial total variance: {initial_total_variance:.4f}")
 
+    _init = compute_reconstruction_rmse(mu=belief.mu, pts=pts, xs=xs, ys=ys, step=step, utility_threshold=utility_threshold, xmin=xmin, ymin=ymin)
+    occupied_mask_grid = _init["occupied_mask"]
+    initial_summary = {
+        "initial_total_variance": float(initial_total_variance),
+        "initial_occupied_variance": float(np.sum(np.diag(P).reshape(occupied_mask_grid.shape)[occupied_mask_grid])),
+        "initial_occupied_rmse": float(np.sqrt(np.mean((np.asarray(belief.mu).reshape(occupied_mask_grid.shape)[occupied_mask_grid] - _init["true_map"][occupied_mask_grid]) ** 2))) if occupied_mask_grid.any() else 0.0,
+        "initial_global_rmse": float(_init["global_rmse"]),
+        "n_occupied_cells": int(occupied_mask_grid.sum()), "n_cells": int(occupied_mask_grid.size),
+    }
+    occupied_variance_list = []
+    replan_states = []     # belief at every replan: (step number, mean, variance diagonal, pose)
     rmselist = []
     global_rmselist = []
+    replan_log = []        # (step number, seconds the planner took) for every replan
 
     def observe(rec):
         """Everything the simulator wants to know about a step: path histories for the plots, and the ground-truth
@@ -198,6 +210,8 @@ def run_flight(planner, settings: FlightSettings, follower: Optional[PathFollowe
             print("Replanning...")
             print("Control waypoints:", rec.plan.waypoints.tolist())
             print(f"Replanning time: {rec.plan.seconds:.4f} seconds")
+            replan_log.append((rec.step_number, rec.plan.seconds))
+            replan_states.append((rec.step_number, np.asarray(belief.mu, dtype=np.float32).copy(), np.diag(belief.P).astype(np.float32), tuple(rec.pose)))
         if rec.clamped:
             print("Flight plan waypoint was out of bounds and was clamped back into the padded map region.")
 
@@ -233,6 +247,7 @@ def run_flight(planner, settings: FlightSettings, follower: Optional[PathFollowe
         )
         rmselist.append(reconstruction_metrics["occupied_rmse"])
         global_rmselist.append(reconstruction_metrics["global_rmse"])
+        occupied_variance_list.append(float(np.sum(np.diag(P).reshape(reconstruction_metrics["occupied_mask"].shape)[reconstruction_metrics["occupied_mask"]])))
 
     # wallclock_seconds <= 0 means unconstrained: the loop only ever stops because timealloted steps were flown.
     # Otherwise the flight ends when those steps are done or the budget of real time has elapsed, whichever
@@ -270,6 +285,30 @@ def run_flight(planner, settings: FlightSettings, follower: Optional[PathFollowe
         header="timestep,wall_time_seconds,global_rmse,occupied_rmse,global_variance",
         comments="",
     )
+    np.savetxt(
+        output_dir / f"map_{selected_map}_replans.csv",
+        np.asarray(replan_log, dtype=float).reshape(-1, 2),
+        delimiter=",",
+        header="timestep,replan_seconds",
+        comments="",
+    )
+    np.savetxt(
+        output_dir / f"map_{selected_map}_occupied_variance.csv",
+        np.column_stack([timestep_index, wall_time_arr, occupied_variance_list, variance_per_step]),
+        delimiter=",", header="timestep,wall_time_seconds,occupied_variance,global_variance", comments="",
+    )
+    if replan_states:
+        np.savez_compressed(
+            output_dir / f"map_{selected_map}_replan_states.npz",
+            steps=np.asarray([r[0] for r in replan_states]), mu=np.stack([r[1] for r in replan_states]),
+            var=np.stack([r[2] for r in replan_states]), pose=np.asarray([r[3] for r in replan_states], dtype=float),
+        )
+    import json
+    with open(output_dir / f"map_{selected_map}_summary.json", "w") as fh:
+        json.dump({**initial_summary, "flight_seconds": float(result.flight_seconds), "stopped_early": bool(stopped_early),
+                   "steps_flown": len(result.records), "plot_label": settings.plot_label, "execution_chunk": settings.execution_chunk,
+                   "wallclock_seconds": settings.wallclock_seconds, "enforce_min_step_time": settings.enforce_min_step_time,
+                   "sensornoise_seed": settings.sensornoise_seed, "start": [settings.start_x, settings.start_y]}, fh)
     pose_trace = np.column_stack(
         [
             np.asarray(step_numbers, dtype=int),

@@ -30,7 +30,7 @@ from sim.flight import GRID
 def main():
     settings = FlightSettings.from_env(
         output_prefix="mdn", plot_label="MDN",
-        selected_map=55, timealloted=400, execution_chunk=40,
+        selected_map=55, timealloted=4000, execution_chunk=20,
     )
     module = import_mdn_module()                # loads the dataset the normalization comes from; seed after, as the other planners do
     run_seed = os.environ.get("RUN_SEED")

@@ -22,7 +22,7 @@ from sim.flight import GRID
 def main():
     settings = FlightSettings.from_env(
         output_prefix="greedy", plot_label="",
-        selected_map=41, timealloted=3000, execution_chunk=5,
+        selected_map=41, timealloted=4000, execution_chunk=5,
     )
     planner = CMAESPlanner(
         GRID,

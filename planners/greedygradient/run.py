@@ -21,7 +21,7 @@ from sim.flight import GRID
 def main():
     settings = FlightSettings.from_env(
         output_prefix="greedygradient", plot_label="Greedy Gradient",
-        selected_map=53, timealloted=3000, wallclock_seconds=300.0,
+        selected_map=53, timealloted=4000,
     )
     planner = GreedyGradientPlanner(GRID, utility_threshold=settings.utility_threshold, beta=settings.beta)
     run_flight(planner, settings, follower=TargetFollower(GRID, planner.z_range))

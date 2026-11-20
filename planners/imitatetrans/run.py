@@ -24,7 +24,7 @@ from sim.flight import GRID
 def main():
     settings = FlightSettings.from_env(
         output_prefix="imitate_trans", plot_label="Imitation",
-        selected_map=55, timealloted=3000, execution_chunk=40,
+        selected_map=55, timealloted=4000, execution_chunk=20,
     )
     planner = ImitationPlanner(GRID, checkpoint_path=Path(os.environ.get("IMITATE_CHECKPOINT", str(DEFAULT_CHECKPOINT))))
     run_flight(planner, settings)
