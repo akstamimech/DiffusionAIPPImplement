@@ -28,6 +28,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.ticker import FuncFormatter, MultipleLocator
+from matplotlib.colors import PowerNorm
 from scipy.ndimage import gaussian_filter1d
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -64,7 +65,7 @@ def grid_style(ax):
 
 
 # ------------------------------------------------------------------ fig 14
-def fig14(rows, order, path, horizon):
+def fig14(rows, order, path, horizon, dashed_200=False):
     grid = np.linspace(0, horizon, 301)
     fig, axes = plt.subplots(1, 2, figsize=(16, 6.2))
     fig.suptitle("Occupied-region performance over clock time", fontsize=20, y=0.99)
@@ -76,6 +77,8 @@ def fig14(rows, order, path, horizon):
             if m is None:
                 continue
             name, col, ls = LOOK[lab]
+            if dashed_200 and lab == "cmaes_200":
+                ls = "--"
             mu, sd = 100 * m.mean(0), 100 * m.std(0)
             ax.plot(grid, mu, color=col, ls=ls, lw=2.8, label=name, zorder=3)
             ax.fill_between(grid, mu - sd, mu + sd, color=col, alpha=0.12, lw=0)
@@ -127,11 +130,44 @@ def fig15(rows, order, path, horizon, ref="cmaes_expert"):
     hi_e = max(0.0, max(e[2] for e in extremes))
     ax.set_ylim(lo_e - 0.14 * lim, hi_e + 0.14 * lim)
     ax.yaxis.set_major_formatter(FuncFormatter(pct))
-    ax.legend(loc="upper left", fontsize=12)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.11), ncol=4, fontsize=12, frameon=True)
     grid_style(ax)
     fig.tight_layout()
+    fig.savefig(path, dpi=200, bbox_inches="tight")
+    plt.close(fig)
+
+
+# ------------------------------------------------------------------ fig 18: CMA-ES iterations at equal step count
+def fig18(root, csv_dir, chosen, path, maps, steps=225):
+    rows = []
+    for st in ("C", "H"):
+        rows += [r for r in S.load_stage(root, st, 150.0, False, csv_dir, chosen) if r["map"] in maps and r["seed"] == 1]
+    its = {"cmaes_expert": int(chosen.get("cmaes_iters", 5)), "cmaes_i10": 10, "cmaes_i25": 25, "cmaes_i50": 50, "cmaes_200": 200}
+    have = [l for l in its if sum(r["label"] == l for r in rows) >= len(maps)]
+    order = sorted(have, key=lambda l: its[l])
+    grid = np.arange(0, steps + 1)
+    cols = plt.cm.viridis(np.linspace(0.05, 0.85, len(order)))
+    fig, axes = plt.subplots(1, 2, figsize=(16, 6.2))
+    fig.suptitle("CMA-ES occupied-region performance by optimization iterations, equal step count", fontsize=18, y=0.99)
+    for ax, key, title, ylab in ((axes[0], "_v", "Occupied-region variance", "Occupied variance left (%)"), (axes[1], "_rr", "Occupied RMSE", "Occupied RMSE left (%)")):
+        for lab, col in zip(order, cols):
+            m = curve_matrix(rows, lab, "_steps", key, grid)
+            mu, sd = 100 * m.mean(0), 100 * m.std(0)
+            ax.plot(grid, mu, color=col, lw=3, label=f"{its[lab]} iterations", zorder=3)
+            ax.fill_between(grid, mu - sd, mu + sd, color=col, alpha=0.10, lw=0)
+        ax.set_title(title, fontsize=13)
+        ax.set_xlabel("Step (2 m each)")
+        ax.set_ylabel(ylab)
+        ax.set_xlim(0, steps)
+        ax.yaxis.set_major_formatter(FuncFormatter(pct))
+        grid_style(ax)
+    axes[0].axhline(40, color="0.4", ls=":", lw=2.2, zorder=1)
+    h, l = axes[0].get_legend_handles_labels()
+    fig.legend(h, l, loc="lower center", ncol=len(l), fontsize=13, frameon=True, bbox_to_anchor=(0.5, 0.0))
+    fig.subplots_adjust(left=0.06, right=0.985, top=0.88, bottom=0.2, wspace=0.18)
     fig.savefig(path, dpi=200)
     plt.close(fig)
+    return {its[l]: float(100 * curve_matrix(rows, l, "_steps", "_v", grid).mean(0)[-1]) for l in order}
 
 
 # ------------------------------------------------------------------ heatmaps
@@ -191,6 +227,7 @@ def heatmap_figure(root, csv_dir, stage, map_id, planners, path, tmax, name):
     fov = {l: fov_heat(t, xs) for l, t in traces.items()}
     pos = {l: pos_heat(t, xs) for l, t in traces.items()}
     vmax_f = max(h.max() for h in fov.values())
+    fov_norm = PowerNorm(gamma=0.6, vmin=1, vmax=float(np.percentile(np.concatenate([h[h > 0] for h in fov.values()]), 99.5)), clip=True)
     vmax_p = max(h.max() for h in pos.values())
     secs = int(round(max(t["wall_time_seconds"].max() for t in traces.values())))
     steps = max(len(t) for t in traces.values())
@@ -214,8 +251,8 @@ def heatmap_figure(root, csv_dir, stage, map_id, planners, path, tmax, name):
     im = None
     for lab, (r, c) in zip(planners, cells):
         a = fig.add_subplot(gs[r, c])
-        a.imshow(gt, origin="lower", extent=ext, cmap="Greys", vmin=mn, vmax=mx, alpha=0.55, aspect="equal")
-        im = a.imshow(np.ma.masked_where(fov[lab] <= 0, fov[lab]), origin="lower", extent=ext, cmap="magma", vmin=1, vmax=vmax_f, alpha=0.82, aspect="equal")
+        a.imshow(gt, origin="lower", extent=ext, cmap="Greys", vmin=mn, vmax=mx, alpha=0.30, aspect="equal")
+        im = a.imshow(np.ma.masked_where(fov[lab] <= 0, fov[lab]), origin="lower", extent=ext, cmap="inferno", norm=fov_norm, alpha=1.0, aspect="equal")
         a.set_title({"cmaes_expert": "CMA-ES expert", "diffusion": "Diffusion planner", "imitatetrans": "ImitateTrans", "mdn": "MDN"}[lab])
         a.set_xlabel("x")
         if c == 0:
@@ -229,17 +266,17 @@ def heatmap_figure(root, csv_dir, stage, map_id, planners, path, tmax, name):
     im2 = None
     for i, lab in enumerate(planners):
         a = fig.add_subplot(gs2[0, i])
-        a.imshow(gt, origin="lower", extent=ext, cmap="Greys", vmin=mn, vmax=mx, alpha=0.55, aspect="equal")
+        a.imshow(gt, origin="lower", extent=ext, cmap="Greys", vmin=mn, vmax=mx, alpha=0.25, aspect="equal")
         t = traces[lab]
-        a.plot(t["x"], t["y"], color="black", lw=0.7, alpha=0.9, zorder=2)
-        im2 = a.imshow(np.ma.masked_where(pos[lab] <= 0, pos[lab]), origin="lower", extent=ext, cmap="magma", vmin=1, vmax=max(vmax_p, 2), alpha=0.82, aspect="equal", zorder=3)
+        a.plot(t["x"], t["y"], color="0.15", lw=0.9, alpha=0.95, zorder=2)
+        im2 = a.imshow(np.ma.masked_where(pos[lab] < 2, pos[lab]), origin="lower", extent=ext, cmap="turbo", vmin=2, vmax=max(vmax_p, 3), alpha=1.0, aspect="equal", zorder=3)
         a.set_title({"cmaes_expert": "CMA-ES expert", "diffusion": "Diffusion planner", "imitatetrans": "ImitateTrans", "mdn": "MDN"}[lab], fontsize=10)
         a.set_xlabel("x", fontsize=9)
         if i == 0:
             a.set_ylabel("y", fontsize=9)
         a.tick_params(labelsize=8)
     cb2 = fig.colorbar(im2, cax=fig.add_subplot(gs2[0, n]))
-    cb2.set_label("Time spent at location (simulation steps)", fontsize=9)
+    cb2.set_label("Revisits: time spent at location (simulation steps)", fontsize=9)
     fig.text(0.5, top - 0.045, f"Map {map_id} NAIP executed-position heatmaps ({secs}s wall clock, {steps} timesteps)", ha="center", va="top", fontsize=11)
     fig.savefig(path, dpi=170)
     plt.close(fig)
@@ -304,10 +341,25 @@ def main():
 
     fig14(rows, [l for l in FULL_ORDER if l in present], out / "fig14_occupied_region_performance.png", args.horizon)
     fig14(rows, [l for l in BASE_ORDER if l in present], out / "fig14_occupied_region_performance_five_planners.png", args.horizon)
-    fig15(rows, [l for l in FULL_ORDER if l in present], out / "fig15_gap_vs_cmaes.png", args.horizon)
-    fig15(rows, [l for l in BASE_ORDER if l in present], out / "fig15_gap_vs_cmaes_five_planners.png", args.horizon)
+    only200 = ["cmaes_200", "diffusion", "imitatetrans", "mdn", "greedy", "lawnmower"]
+    fig14(rows, [l for l in only200 if l in present], out / "fig14_occupied_region_performance_cmaes200_only.png", args.horizon, dashed_200=True)
 
-    for stage, mid, tmax, tag, fname in (("B", 51, None, "fig16_map51_heatmaps", "map 51"), ("D", 200, args.heatmap_seconds, "fig17_fourcorner_heatmaps", "map 200")):
+    g_rows = S.load_stage(args.root, "G", 300.0, True, args.csv_dir, chosen)
+    gl = {r["label"] for r in g_rows}
+    if g_rows:
+        gmaps = sorted({r["map"] for r in g_rows if all(any(q["map"] == r["map"] and q["label"] == l for q in g_rows) for l in BASE_ORDER)})
+        g_rows = [r for r in g_rows if r["map"] in gmaps]
+        print("300 s flights complete on maps", gmaps)
+        fig15(g_rows, [l for l in FULL_ORDER if l in gl and l != "cmaes_200"], out / "fig15_gap_vs_cmaes_300s.png", 300.0)
+        fig14(g_rows, [l for l in FULL_ORDER if l in gl and l != "cmaes_200"], out / "fig14_occupied_region_performance_300s.png", 300.0)
+    fig15(rows, [l for l in FULL_ORDER if l in present], out / "fig15_gap_vs_cmaes_150s.png", args.horizon)
+    try:
+        fin = fig18(args.root, args.csv_dir, chosen, out / "fig18_cmaes_iterations_per_step.png", [41, 43, 45])
+        print("fig 18 final occupied variance left (%) by iterations:", fin)
+    except Exception as exc:
+        print("fig 18 skipped:", exc)
+
+    for stage, mid, tmax, tag, fname in (("G", 51, None, "fig16_map51_heatmaps_300s", "map 51"), ("D", 200, args.heatmap_seconds, "fig17_fourcorner_heatmaps", "map 200")):
         heatmap_figure(args.root, args.csv_dir, stage, mid, ["cmaes_expert", "diffusion", "imitatetrans"], out / f"{tag}.png", tmax, fname)
         heatmap_figure(args.root, args.csv_dir, stage, mid, ["cmaes_expert", "diffusion", "imitatetrans", "mdn"], out / f"{tag}_with_mdn.png", tmax, fname)
 
