@@ -3,7 +3,7 @@ Paper-sized versions of the main result figures (IEEE RA-L: column 3.5 in, text 
 
     python analysis/ral_figures.py --root results/overnight
 
-Writes <root>/report/ral/ as PDF (vector, for LaTeX) and PNG (300 dpi, for previews):
+Writes <root>/report/thesis_format/ral_* as PDF (vector, for LaTeX) and PNG (300 dpi, for previews):
   curves_2col[_cmaes200]      occupied variance and occupied RMSE left over clock time, side by side, full text width
   curves_1col[_cmaes200]      the same stacked, one column wide
   gap_1col                    occupied variance gap to the CMA-ES expert over a 300 s flight, one column wide
@@ -180,7 +180,7 @@ def main():
     ap.add_argument("--root", type=Path, default=ROOT / "results" / "overnight")
     ap.add_argument("--csv-dir", type=Path, default=ROOT / "csv")
     args = ap.parse_args()
-    out = args.root / "report" / "ral"
+    out = args.root / "report" / "thesis_format"
     out.mkdir(parents=True, exist_ok=True)
     chosen = json.loads((args.root / "chosen_settings.json").read_text())
     rows_b = S.load_stage(args.root, "B", 150.0, True, args.csv_dir, chosen)
@@ -189,14 +189,14 @@ def main():
     with5 = ["cmaes_expert", "diffusion", "imitatetrans", "mdn", "greedy", "lawnmower"]
     with200 = ["cmaes_200", "diffusion", "imitatetrans", "mdn", "greedy", "lawnmower"]
     for layout in ("2col", "1col"):
-        curves(rows_b, with5, out / f"curves_{layout}", 150.0, layout)
-        curves(rows_b, with200, out / f"curves_{layout}_cmaes200", 150.0, layout, dashed_200=True)
+        curves(rows_b, with5, out / f"ral_curves_{layout}", 150.0, layout)
+        curves(rows_b, with200, out / f"ral_curves_{layout}_cmaes200", 150.0, layout, dashed_200=True)
     if rows_g:
-        gap(rows_g, with5, out / "gap_1col", 300.0)
+        gap(rows_g, with5, out / "ral_gap_1col", 300.0)
 
     specs = [("G", 51, None, "Held-out map 51"), ("D", 200, 300.0, "Four-corner map")]
-    heatmaps(args.root, args.csv_dir, specs, ["cmaes_expert", "diffusion", "imitatetrans", "mdn"], out / "heatmaps_2col", TEXT)
-    heatmaps(args.root, args.csv_dir, specs, ["cmaes_expert", "diffusion", "imitatetrans"], out / "heatmaps_1col", COL)
+    heatmaps(args.root, args.csv_dir, specs, ["cmaes_expert", "diffusion", "imitatetrans", "mdn"], out / "ral_heatmaps_2col", TEXT)
+    heatmaps(args.root, args.csv_dir, specs, ["cmaes_expert", "diffusion", "imitatetrans"], out / "ral_heatmaps_1col", COL)
     print("written to", out)
 
 
