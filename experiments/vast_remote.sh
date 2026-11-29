@@ -21,5 +21,5 @@ print(",".join(map(str, out)))
 P
 )
 echo "physical cores used: $CORES"
-nohup python -u experiments/overnight.py --stages ABD --tune expert --carry-settings laptop_chosen_settings.json --cores "$CORES" --results results/vast > vast_stdout.log 2> vast_stderr.log &
+nohup python -u experiments/overnight.py --stages AB --tune expert --labels cmaes_expert,cmaes_200,greedy --carry-settings laptop_chosen_settings.json --cores "$CORES" --results results/vast > vast_stdout.log 2> vast_stderr.log &
 echo "started pid $!"

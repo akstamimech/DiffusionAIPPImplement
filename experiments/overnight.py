@@ -275,6 +275,7 @@ def main():
     ap.add_argument("--stages", default="ABCDE")
     ap.add_argument("--results", type=Path, default=None)
     ap.add_argument("--cores", default="", help="explicit comma-separated logical CPUs to pin to, one flight each (overrides --first-core/--workers)")
+    ap.add_argument("--labels", default="", help="comma-separated planner labels to keep in stage B (default all)")
     ap.add_argument("--tune", choices=["all", "expert"], default="all", help="expert: stage A re-tunes only the CMA-ES budget")
     ap.add_argument("--carry-settings", type=Path, default=None, help="chosen_settings.json whose values are kept for whatever stage A does not re-tune")
     args = ap.parse_args()
@@ -314,7 +315,10 @@ def main():
     chosen_path = results / "chosen_settings.json"
     chosen = choose_settings(results, args, log) if "A" in args.stages or not chosen_path.exists() else json.loads(chosen_path.read_text())
     if "B" in args.stages:
-        run_stage(results, "B", stage_main_jobs(chosen, args, "B", True), args, log)
+        b_jobs = stage_main_jobs(chosen, args, "B", True)
+        if args.labels:
+            b_jobs = [j for j in b_jobs if j["label"] in args.labels.split(",")]
+        run_stage(results, "B", b_jobs, args, log)
     if "C" in args.stages:
         run_stage(results, "C", stage_main_jobs(chosen, args, "C", False), args, log)
     if "D" in args.stages:
