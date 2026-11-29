@@ -56,7 +56,7 @@ def light_grid(ax):
 
 
 # ------------------------------------------------------------------ occupied variance and RMSE curves
-def curves(rows, order, stem, horizon, layout, dashed_200=False):
+def curves(rows, order, stem, horizon, layout, dashed_200=False, rename=None):
     grid = np.linspace(0, horizon, 301)
     if layout == "2col":
         fig, axes = plt.subplots(1, 2, figsize=(TEXT, 2.25), constrained_layout=True)
@@ -69,6 +69,7 @@ def curves(rows, order, stem, horizon, layout, dashed_200=False):
             if m is None:
                 continue
             name, col, ls = T.LOOK[lab]
+            name = (rename or {}).get(lab, name)
             if dashed_200 and lab == "cmaes_200":
                 ls = "--"
             mu, sd = 100 * m.mean(0), 100 * m.std(0)
@@ -191,6 +192,8 @@ def main():
     for layout in ("2col", "1col"):
         curves(rows_b, with5, out / f"ral_curves_{layout}", 150.0, layout)
         curves(rows_b, with200, out / f"ral_curves_{layout}_cmaes200", 150.0, layout, dashed_200=True)
+        both = ["cmaes_expert", "cmaes_200", "diffusion", "imitatetrans", "mdn", "greedy", "lawnmower"]
+        curves(rows_b, both, out / f"ral_curves_{layout}_both_experts", 150.0, layout, rename={"cmaes_expert": "CMA-ES (5 it.)", "greedy": "Greedy"})
     if rows_g:
         gap(rows_g, with5, out / "ral_gap_1col", 300.0)
 
