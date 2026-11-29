@@ -18,7 +18,7 @@ MAPS_H = [41, 43, 45]
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=["G", "H"])
+    ap.add_argument("stage", choices=["G", "H", "K"])
     ap.add_argument("--first-core", type=int, default=4)
     ap.add_argument("--workers", type=int, default=6)
     args = ap.parse_args()
@@ -37,6 +37,18 @@ def main():
         for m in MAPS_H:
             for it in (10, 25, 50):
                 jobs.append(O.job("H", f"cmaes_i{it}", "cmaes", m, 1, {**wc, "CMA_PREDICTIVE_MAXITER": it, "EXECUTION_CHUNK": ch["cmaes_chunk"]}, 60 + 4 * it))
+    if args.stage == "K":
+        # 300 s flights for the heatmap section: (K) MAD-AIPP on map 51 with other sampling seeds and the same sensor noise as the published panels,
+        # then (G) the learned policies on the nine held-out maps that had no 300 s flight yet
+        cfg = O.planner_configs(ch, 300.0, True, 0)
+        planner, env = cfg["diffusion"]
+        seeds = [O.job("K", "diffusion", planner, 51, s, {**env, "SENSORNOISE_SEED": 101}, 300.0) for s in (2, 3, 4)]
+        O.run_stage(results, "K", seeds, args, log)
+        rest = [m for m in O.TEST if m not in MAPS_G]
+        jobs = [O.job("G", lab, cfg[lab][0], m, 1, cfg[lab][1], 300.0) for m in rest for lab in ("diffusion", "imitatetrans", "mdn")]
+        O.run_stage(results, "G", jobs, args, log)
+        log("done")
+        return
     O.run_stage(results, args.stage, jobs, args, log)
     log("done")
 
