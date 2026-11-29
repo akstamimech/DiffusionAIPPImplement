@@ -110,7 +110,7 @@ def run_stage(results, name, jobs, args, log):
         return
     todo.sort(key=lambda j: -j["expect"])                         # longest first
     cores = queue.Queue()
-    for c in range(args.first_core, args.first_core + args.workers):
+    for c in (getattr(args, "core_list", None) or range(args.first_core, args.first_core + args.workers)):
         cores.put(c)
     stats = {"done": len(jobs) - len(todo), "failed": 0}
 
@@ -194,6 +194,8 @@ def stage_a_jobs(args):
         jobs.append(job("A", "mdn_sample_c40", "mdn", m, 1, {"MDN_SELECT": "sample", "EXECUTION_CHUNK": 40, "WALLCLOCK_SECONDS": H}, H))
         for c in (20, 40):
             jobs.append(job("A", f"imitatetrans_c{c}", "imitatetrans", m, 1, {"EXECUTION_CHUNK": c, "WALLCLOCK_SECONDS": H}, H))
+    if getattr(args, "tune", "all") == "expert":                  # only the expert budget depends on the hardware
+        jobs = [j for j in jobs if j["planner"] == "cmaes"]
     return jobs
 
 
@@ -204,9 +206,14 @@ def choose_settings(results, args, log):
               "imitatetrans_c20", "imitatetrans_c40"]
     t = collect(results, "A", labels, args.val, H)
     chosen = dict(DEFAULTS)
+    chosen.update(getattr(args, "carry", None) or {})
     best = pick(t, ["cmaes_i10_c40", "cmaes_i5_c40", "cmaes_i25_c40", "cmaes_i50_c40"], log, "CMA-ES iterations")
     chosen["cmaes_iters"] = int(best.split("_i")[1].split("_")[0])
     chosen["cmaes_chunk"] = 20 if pick(t, ["cmaes_i10_c40", "cmaes_i10_c20"], log, "CMA-ES chunk") == "cmaes_i10_c20" else 40
+    if getattr(args, "tune", "all") == "expert":
+        (results / "chosen_settings.json").write_text(json.dumps(chosen, indent=2))
+        log(f"chosen settings (expert re-tuned, the rest carried over): {chosen}")
+        return chosen
     eta = pick(t, ["diffusion_eta0.0_c20", "diffusion_eta0.5_c20", "diffusion_eta1.0_c20"], log, "diffusion DDIM noise")
     chosen["diffusion_eta"] = float(eta.split("_eta")[1].split("_")[0])
     chosen["diffusion_chunk"] = 20 if pick(t, ["diffusion_eta0.0_c20", "diffusion_eta0.0_c40"], log, "diffusion chunk") == "diffusion_eta0.0_c20" else 40
@@ -267,7 +274,14 @@ def main():
     ap.add_argument("--first-core", type=int, default=4, help="first logical CPU to use (4-11 are the 8 efficiency cores of the i7-1255U)")
     ap.add_argument("--stages", default="ABCDE")
     ap.add_argument("--results", type=Path, default=None)
+    ap.add_argument("--cores", default="", help="explicit comma-separated logical CPUs to pin to, one flight each (overrides --first-core/--workers)")
+    ap.add_argument("--tune", choices=["all", "expert"], default="all", help="expert: stage A re-tunes only the CMA-ES budget")
+    ap.add_argument("--carry-settings", type=Path, default=None, help="chosen_settings.json whose values are kept for whatever stage A does not re-tune")
     args = ap.parse_args()
+    args.core_list = [int(c) for c in args.cores.split(",") if c.strip()] or None
+    if args.core_list:
+        args.workers = len(args.core_list)
+    args.carry = json.loads(args.carry_settings.read_text()) if args.carry_settings else None
     args.val, args.test = list(VAL), list(TEST)
     args.wallclock, args.corner_wallclock, args.long_iters = 150.0, 600.0, 200
     if args.smoke:
@@ -293,7 +307,7 @@ def main():
         commit = "unknown"
     (results / "run_info.json").write_text(json.dumps({"commit": commit, "smoke": args.smoke, "val": args.val, "test": args.test, "seeds": SEEDS,
                                                        "wallclock": args.wallclock, "corner_wallclock": args.corner_wallclock,
-                                                       "cores": [args.first_core, args.first_core + args.workers - 1]}, indent=2))
+                                                       "cores": args.core_list or [args.first_core, args.first_core + args.workers - 1]}, indent=2))
 
     if "A" in args.stages:
         run_stage(results, "A", stage_a_jobs(args), args, log)
