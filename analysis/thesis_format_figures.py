@@ -253,7 +253,7 @@ def heatmap_figure(root, csv_dir, stage, map_id, planners, path, tmax, name):
         a = fig.add_subplot(gs[r, c])
         a.imshow(gt, origin="lower", extent=ext, cmap="Greys", vmin=mn, vmax=mx, alpha=0.30, aspect="equal")
         im = a.imshow(np.ma.masked_where(fov[lab] <= 0, fov[lab]), origin="lower", extent=ext, cmap="inferno", norm=fov_norm, alpha=1.0, aspect="equal")
-        a.set_title({"cmaes_expert": "CMA-ES expert", "diffusion": "Diffusion planner", "imitatetrans": "ImitateTrans", "mdn": "MDN"}[lab])
+        a.set_title({"cmaes_expert": "CMA-ES expert", "cmaes_200": "CMA-ES expert (200 it.)", "diffusion": "Diffusion planner", "imitatetrans": "ImitateTrans", "mdn": "MDN"}[lab])
         a.set_xlabel("x")
         if c == 0:
             a.set_ylabel("y")
@@ -270,7 +270,7 @@ def heatmap_figure(root, csv_dir, stage, map_id, planners, path, tmax, name):
         t = traces[lab]
         a.plot(t["x"], t["y"], color="0.15", lw=0.9, alpha=0.95, zorder=2)
         im2 = a.imshow(np.ma.masked_where(pos[lab] < 2, pos[lab]), origin="lower", extent=ext, cmap="turbo", vmin=2, vmax=max(vmax_p, 3), alpha=1.0, aspect="equal", zorder=3)
-        a.set_title({"cmaes_expert": "CMA-ES expert", "diffusion": "Diffusion planner", "imitatetrans": "ImitateTrans", "mdn": "MDN"}[lab], fontsize=10)
+        a.set_title({"cmaes_expert": "CMA-ES expert", "cmaes_200": "CMA-ES expert (200 it.)", "diffusion": "Diffusion planner", "imitatetrans": "ImitateTrans", "mdn": "MDN"}[lab], fontsize=10)
         a.set_xlabel("x", fontsize=9)
         if i == 0:
             a.set_ylabel("y", fontsize=9)

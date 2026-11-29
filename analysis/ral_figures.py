@@ -37,7 +37,7 @@ plt.rcParams.update({"font.family": "serif", "font.serif": ["Times New Roman", "
                      "font.size": 8, "axes.labelsize": 8, "axes.titlesize": 8, "legend.fontsize": 7, "xtick.labelsize": 7, "ytick.labelsize": 7,
                      "axes.linewidth": 0.6, "xtick.major.width": 0.6, "ytick.major.width": 0.6, "xtick.major.size": 2.5, "ytick.major.size": 2.5,
                      "lines.linewidth": 1.2, "legend.handlelength": 2.2, "legend.columnspacing": 1.2, "pdf.fonttype": 42, "savefig.dpi": 300})
-NAMES = {"cmaes_expert": "CMA-ES expert", "diffusion": "Diffusion", "imitatetrans": "ImitateTrans", "mdn": "MDN"}
+NAMES = {"cmaes_expert": "CMA-ES expert", "cmaes_200": "CMA-ES expert (200 it.)", "diffusion": "MAD-AIPP", "imitatetrans": "ImitateTrans", "mdn": "MDN"}
 
 
 def pct(v, _):
@@ -142,7 +142,7 @@ def heatmaps(root, csv_dir, specs, planners, stem, width):
     panel = (width - 0.55) / ncol
     fig = plt.figure(figsize=(width, panel * nrow + 0.32))
     narrow = width < 5
-    short = {"cmaes_expert": "CMA-ES", "diffusion": "Diffusion", "imitatetrans": "ImitateTrans", "mdn": "MDN"}
+    short = {"cmaes_expert": "CMA-ES", "cmaes_200": "CMA-ES (200 it.)", "diffusion": "MAD-AIPP", "imitatetrans": "ImitateTrans", "mdn": "MDN"}
     gs = fig.add_gridspec(nrow, ncol + 1, width_ratios=[1] * ncol + [0.07], left=0.035 * TEXT / width, right=0.86 if narrow else 0.93,
                           top=1 - 0.2 / (panel * nrow + 0.32),
                           bottom=0.02, wspace=0.05, hspace=0.06)
