@@ -1,21 +1,24 @@
 """
-Builds results/paper: the flights the paper figures use.
+Builds results/paper2: the flights the paper uses.
 
     python analysis/merge_paper_results.py
 
-CMA-ES with 200 iterations comes from results/vast (rented AMD Ryzen 9 9900X, one flight per physical core),
-every other planner from results/overnight (laptop, Intel i7-1255U efficiency cores).
-  B  150 s mission on the 12 held-out maps
-  G  300 s flights on held-out map 51 (heatmaps)
-  D  four-corner map (heatmaps use its first 300 s)
+  B      main comparison, 150 s, 12 held-out maps
+           MAD-AIPP, ImitateTrans, MDN, greedy   results/vast_main  (AMD Ryzen 9 5900X, 3 noise seeds)
+           CMA-ES with 200 iterations             results/vast       (AMD Ryzen 9 9900X, 1 noise seed)
+           lawnmower                              results/overnight  (laptop; it does no planning, so its flight does not depend on the CPU)
+  B5900  CMA-ES with 200 iterations on the 5900X (results/vast_main), for a same-machine check of the main comparison
+  G      heatmap section, 300 s, 12 held-out maps, CMA-ES (200 it.), MAD-AIPP, ImitateTrans, MDN, noise seed 1   results/vast300 (9900X)
+  K      MAD-AIPP on map 51, 300 s, sampling seeds 2 to 4 with the noise of seed 1                                 results/vast300 (9900X)
+  D      four-corner map from the centre, 300 s, the same four planners, 3 noise seeds                             results/vast300 (9900X)
 """
 import re
 import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-src, vast, dst = ROOT / "results" / "overnight", ROOT / "results" / "vast", ROOT / "results" / "paper"
-KEEP = {"diffusion", "imitatetrans", "mdn", "mdn_argmax", "greedy", "lawnmower"}
+R = ROOT / "results"
+dst = R / "paper2"
 
 
 def label(d):
@@ -28,25 +31,23 @@ def main():
         shutil.rmtree(dst)
     n = 0
 
-    def cp(d, stage):
+    def take(src_stage, keep, out_stage):
         nonlocal n
-        t = dst / stage / d.name
-        t.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(d, t)
-        n += 1
+        for d in sorted(src_stage.glob("*_map_NAIP_*_viz_*")):
+            if label(d) in keep and any(d.glob("map_*_summary.json")):
+                shutil.copytree(d, dst / out_stage / d.name)
+                n += 1
 
-    for stage in ("B", "D"):
-        for d in sorted((src / stage).glob("*_map_NAIP_*_viz_*")):
-            if label(d) in KEEP:
-                cp(d, stage)
-    for d in sorted((src / "G").glob("*_map_NAIP_51_viz_*")):
-        if label(d) in KEEP:
-            cp(d, "G")
-    for d in sorted((vast / "B").glob("*_viz_cmaes_200_*")):
-        cp(d, "B")
-    cp(next((vast / "J").glob("*_NAIP_51_viz_cmaes_200_*")), "G")
-    cp(next((vast / "J").glob("*_NAIP_200_viz_cmaes_200_*")), "D")
-    shutil.copy(src / "chosen_settings.json", dst / "chosen_settings.json")
+    take(R / "vast_main" / "B", {"diffusion", "imitatetrans", "mdn", "greedy"}, "B")
+    take(R / "vast" / "B", {"cmaes_200"}, "B")
+    take(R / "overnight" / "B", {"lawnmower"}, "B")
+    take(R / "vast_main" / "B", {"cmaes_200"}, "B5900")
+    for st in ("G", "K", "D"):
+        take(R / "vast300" / st, {"cmaes_200", "diffusion", "imitatetrans", "mdn"}, st)
+    shutil.copy(R / "overnight" / "chosen_settings.json", dst / "chosen_settings.json")
+    for f, name in ((R / "vast_main" / "machine.txt", "machine_5900X.txt"), (R / "vast" / "machine.txt", "machine_9900X.txt")):
+        if f.exists():
+            shutil.copy(f, dst / name)
     (dst / "README.txt").write_text(__doc__)
     print("copied", n, "flight folders into", dst)
 
