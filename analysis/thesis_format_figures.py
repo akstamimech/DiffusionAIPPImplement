@@ -214,12 +214,13 @@ def pos_heat(trace, xs):
     return heat
 
 
-def heatmap_figure(root, csv_dir, stage, map_id, planners, path, tmax, name):
+def heatmap_figure(root, csv_dir, stage, map_id, planners, path, tmax, name, override=None):
     xs, gt = truth_map(map_id, csv_dir)
     ext = [xs.min(), xs.max(), xs.min(), xs.max()]
     traces = {}
     for lab in planners:
-        d = find_flight(root, stage, map_id, lab)
+        st, sd = (override or {}).get(lab, (stage, 1))
+        d = find_flight(root, st, map_id, lab, sd)
         if d is None:
             print(f"  heatmap {name}: no flight for {lab}")
             return

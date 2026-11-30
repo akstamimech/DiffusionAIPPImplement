@@ -125,7 +125,8 @@ def gap(rows, order, stem, horizon, ref="cmaes_expert"):
 
 
 # ------------------------------------------------------------------ compact heatmaps: FOV time spent with the flown path on top
-def heatmaps(root, csv_dir, specs, planners, stem, width):
+def heatmaps(root, csv_dir, specs, planners, stem, width, override=None):
+    """override: {(map_id, label): (stage, seed)} to show another flight for one panel"""
     xs = np.arange(0, 101, 2.0)
     ext = [0, 100, 0, 100]
     data = []
@@ -133,7 +134,8 @@ def heatmaps(root, csv_dir, specs, planners, stem, width):
         _, gt = T.truth_map(mid, csv_dir)
         tr = {}
         for lab in planners:
-            d = T.find_flight(root, stage, mid, lab)
+            st, sd = (override or {}).get((mid, lab), (stage, 1))
+            d = T.find_flight(root, st, mid, lab, sd)
             tr[lab] = T.load_trace(d, mid, tmax)
         data.append((rowname, gt, tr, {l: T.fov_heat(t, xs) for l, t in tr.items()}))
     allpos = np.concatenate([h[h > 0] for _, _, _, hs in data for h in hs.values()])

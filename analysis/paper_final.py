@@ -145,9 +145,10 @@ def main():
 
     # heatmaps (300 s, noise seed 1)
     specs = [("G", 51, None, "Held-out map 51"), ("D", 200, None, "Four-corner map")]
-    R.heatmaps(root, csv, specs, FOUR, out / "heatmaps_2col", R.TEXT)
-    R.heatmaps(root, csv, specs, ["cmaes_200", "diffusion", "imitatetrans"], out / "heatmaps_1col", R.COL)
-    T.heatmap_figure(root, csv, "G", 51, FOUR, out / "fig16_map51_heatmaps_thesis_format.png", None, "")
+    pick = {(51, "diffusion"): ("K", 2)}                                   # MAD-AIPP panel on map 51: sampling seed 2 (see map51_mad_aipp_seeds)
+    R.heatmaps(root, csv, specs, FOUR, out / "heatmaps_2col", R.TEXT, override=pick)
+    R.heatmaps(root, csv, specs, ["cmaes_200", "diffusion", "imitatetrans"], out / "heatmaps_1col", R.COL, override=pick)
+    T.heatmap_figure(root, csv, "G", 51, FOUR, out / "fig16_map51_heatmaps_thesis_format.png", None, "", override={"diffusion": ("K", 2)})
     T.heatmap_figure(root, csv, "D", 200, FOUR, out / "fig17_fourcorner_heatmaps_thesis_format.png", None, "")
     seeds = seed_figure(out)
     print("MAD-AIPP on map 51 by sampling seed (observed %, score):", [(s, round(o, 1), round(sc, 2)) for s, o, sc in seeds])
