@@ -17,6 +17,15 @@ os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 os.environ.setdefault("MKL_NUM_THREADS", "1")
 
+# Predicted-gain model used by the grid search and CMA-ES while collecting. Must be set before gaussianprocesstraining /
+# functions is imported, which reads them once. A camera position every 8 m of plan (at most 8) with at most 16
+# measurement rows each, instead of 64 rows for the whole plan: with the old cap the predicted gain stopped growing
+# with plan length, so the expert preferred short plans and got worse with more optimization. setdefault so a job
+# script can still override them.
+os.environ.setdefault("SENSOR_POSITION_SPACING", "8")
+os.environ.setdefault("SENSOR_ROWS_PER_POSITION", "16")
+os.environ.setdefault("SENSOR_MAX_POSITIONS", "8")
+
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -187,7 +196,7 @@ PARALLEL_BRANCHES = False  # True -> each rank evaluates its BRANCH_COUNT branch
 # of generations is set here for the collector only, so the live CMA-ES planner
 # used as an evaluation baseline keeps its own budget.
 CMA_SOLUTIONS_PER_BRANCH = 8
-CMA_GENERATIONS = int(os.environ.get("CMA_GENERATIONS", "200"))
+CMA_GENERATIONS = int(os.environ.get("CMA_GENERATIONS", "50"))  # best plan quality per step with the gain model above (sweep of 5-200)
 CMA_MAXFEVALS = CMA_GENERATIONS * CMA_PREDICTIVE_POPSIZE * 2  # never the binding limit; maxiter (generations) is
 
 # --- Jaccard distinctness filter ---
@@ -1414,6 +1423,9 @@ def main():
             f"EXECUTION_CHUNK_SCORING={EXECUTION_CHUNK_SCORING}, "
             f"EXECUTION_CHUNK_UPDATING={EXECUTION_CHUNK_UPDATING}, "
             f"CMA_GENERATIONS={CMA_GENERATIONS}, JACCARD_MIN_DISTANCE={JACCARD_MIN_DISTANCE}, "
+            f"SENSOR_POSITION_SPACING={os.environ['SENSOR_POSITION_SPACING']}, "
+            f"SENSOR_ROWS_PER_POSITION={os.environ['SENSOR_ROWS_PER_POSITION']}, "
+            f"SENSOR_MAX_POSITIONS={os.environ['SENSOR_MAX_POSITIONS']}, "
             f"COLLECTOR_RESUME={COLLECTOR_RESUME}",
             flush=True,
         )
