@@ -22,6 +22,7 @@ BUDGETS = [5, 10, 25, 50, 100, 200]
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cores", required=True)
+    ap.add_argument("--budgets", default=",".join(map(str, BUDGETS)), help="comma-separated iteration budgets")
     ap.add_argument("--fixed-sensor-model", action="store_true",
                     help="predicted gain with camera positions every 8 m along the plan (at most 8) and 16 rows per position, "
                          "instead of 64 rows for the whole plan; results in results/vast_iters_fixed")
@@ -35,7 +36,7 @@ def main():
     if args.fixed_sensor_model:
         env.update({"SENSOR_POSITION_SPACING": 8, "SENSOR_ROWS_PER_POSITION": 16, "SENSOR_MAX_POSITIONS": 8})
     jobs = [O.job("I", f"cmaes_i{it}", "cmaes", m, s, {**env, "CMA_PREDICTIVE_MAXITER": it}, 30 + 1.2 * it)
-            for it in BUDGETS for m in O.TEST for s in O.SEEDS]
+            for it in [int(b) for b in args.budgets.split(",")] for m in O.TEST for s in O.SEEDS]
     O.run_stage(results, "I", jobs, args, log)
     log("all stages finished")
 
