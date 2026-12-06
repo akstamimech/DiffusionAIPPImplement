@@ -22,13 +22,18 @@ BUDGETS = [5, 10, 25, 50, 100, 200]
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cores", required=True)
+    ap.add_argument("--fixed-sensor-model", action="store_true",
+                    help="predicted gain with camera positions every 8 m along the plan (at most 32) and 16 rows per position, "
+                         "instead of 64 rows for the whole plan; results in results/vast_iters_fixed")
     args = ap.parse_args()
     args.core_list = [int(c) for c in args.cores.split(",")]
     args.workers, args.first_core, args.smoke = len(args.core_list), args.core_list[0], False
-    results = O.ROOT / "results" / "vast_iters"
+    results = O.ROOT / "results" / ("vast_iters_fixed" if args.fixed_sensor_model else "vast_iters")
     results.mkdir(parents=True, exist_ok=True)
     log = O.Log(results / "vast_iters.log")
     env = {"WALLCLOCK_SECONDS": 0, "ENFORCE_MIN_STEP_TIME": 0, "TIMEALLOTED": 225, "EXECUTION_CHUNK": 40, "CMA_PREDICTIVE_MAXFEVALS": 4000}
+    if args.fixed_sensor_model:
+        env.update({"SENSOR_POSITION_SPACING": 8, "SENSOR_ROWS_PER_POSITION": 16, "SENSOR_MAX_POSITIONS": 32})
     jobs = [O.job("I", f"cmaes_i{it}", "cmaes", m, s, {**env, "CMA_PREDICTIVE_MAXITER": it}, 30 + 1.2 * it)
             for it in BUDGETS for m in O.TEST for s in O.SEEDS]
     O.run_stage(results, "I", jobs, args, log)

@@ -20,6 +20,19 @@ CMA_SEED = 31
 CMA_PREDICTIVE_MAXITER = int(os.environ.get("CMA_PREDICTIVE_MAXITER", "25"))
 CMA_PREDICTIVE_MAXFEVALS = int(os.environ.get("CMA_PREDICTIVE_MAXFEVALS", "1000"))
 CMA_PREDICTIVE_POPSIZE = int(os.environ.get("CMA_PREDICTIVE_POPSIZE", "12"))
+# How the predicted variance reduction of a planned path limits its measurement rows (one row = one measured cell or
+# altitude block, seen from one camera position on the spline). 0 (default, the behaviour all earlier results used):
+# at most `max_measurements` (64) rows for the whole plan, spread evenly along it, so the predicted gain stops growing
+# once a plan is longer than about one footprint while its cost keeps growing. N > 0: at most N rows per camera
+# position, spread evenly over that footprint, and no cap on the total, so every position along the spline contributes.
+SENSOR_ROWS_PER_POSITION = int(os.environ.get("SENSOR_ROWS_PER_POSITION", "0"))
+# Where the predicted measurements are taken along a planned spline. 0 (default, the behaviour all earlier results
+# used): every `trajectory_stride`-th spline sample. The spline always has the same number of samples whatever its
+# length, so a short plan is credited with as many camera positions as a long one, packed close together. D > 0: one
+# camera position every D metres of path, as in flight (one measurement per 2 m step), at most SENSOR_MAX_POSITIONS of
+# them, spread evenly by arc length when the plan is longer than that.
+SENSOR_POSITION_SPACING = float(os.environ.get("SENSOR_POSITION_SPACING", "0"))
+SENSOR_MAX_POSITIONS = int(os.environ.get("SENSOR_MAX_POSITIONS", "32"))
 
 # Per-axis initial CMA-ES step sizes for cma_es_refine_waypoints_3d, replacing a
 # single flat sigma0. Following Popovic et al. (2020)'s own step-size tuning
@@ -264,11 +277,23 @@ def future_sensor_model_3d(
     angle_of_view=60.0,
     trajectory_stride=4,
     max_measurements=64,
+    rows_per_position=None,
 ):
-    selected_path = list(spline_path_3d[::trajectory_stride])
-    if spline_path_3d and selected_path[-1] != spline_path_3d[-1]:
-        selected_path.append(spline_path_3d[-1])
+    if SENSOR_POSITION_SPACING > 0 and len(spline_path_3d) > 1:
+        pts = np.asarray(spline_path_3d, dtype=float)
+        arc = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
+        n = int(arc[-1] // SENSOR_POSITION_SPACING) + 1
+        stations = (np.linspace(0.0, arc[-1], SENSOR_MAX_POSITIONS) if n > SENSOR_MAX_POSITIONS
+                    else np.arange(n) * SENSOR_POSITION_SPACING)
+        if n <= SENSOR_MAX_POSITIONS and arc[-1] - stations[-1] > 0.5 * SENSOR_POSITION_SPACING:
+            stations = np.append(stations, arc[-1])
+        selected_path = [tuple(np.interp(sv, arc, pts[:, k]) for k in range(3)) for sv in stations]
+    else:
+        selected_path = list(spline_path_3d[::trajectory_stride])
+        if spline_path_3d and selected_path[-1] != spline_path_3d[-1]:
+            selected_path.append(spline_path_3d[-1])
 
+    per_position = SENSOR_ROWS_PER_POSITION if rows_per_position is None else rows_per_position
     sensor_blocks = []
     covariance_blocks = []
     for px, py, pz in selected_path:
@@ -285,6 +310,10 @@ def future_sensor_model_3d(
             sensor, _, noise_covariance = compress_shared_sensor_rows(
                 sensor, None, noise_covariance, block_ids
             )
+            if per_position and sensor.shape[0] > per_position:
+                keep = np.linspace(0, sensor.shape[0] - 1, per_position, dtype=int)
+                sensor = sensor[keep]
+                noise_covariance = noise_covariance[np.ix_(keep, keep)]
             sensor_blocks.append(sensor)
             covariance_blocks.append(noise_covariance)
 
@@ -296,7 +325,7 @@ def future_sensor_model_3d(
 
     sensor = sparse_vstack(sensor_blocks, format="csr")
     noise_covariance = block_diag(*covariance_blocks)
-    if max_measurements is not None and sensor.shape[0] > max_measurements:
+    if not per_position and max_measurements is not None and sensor.shape[0] > max_measurements:
         sample_indices = np.linspace(
             0, sensor.shape[0] - 1, max_measurements, dtype=int
         )
