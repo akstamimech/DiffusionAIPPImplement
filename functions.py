@@ -3,6 +3,7 @@ from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import ConstantKernel, Matern
 import matplotlib.pyplot as plt
 import os
+from pathlib import Path
 import imageio.v2 as imageio
 from matplotlib.patches import Rectangle
 import cma
@@ -33,6 +34,24 @@ SENSOR_ROWS_PER_POSITION = int(os.environ.get("SENSOR_ROWS_PER_POSITION", "0"))
 # them, spread evenly by arc length when the plan is longer than that.
 SENSOR_POSITION_SPACING = float(os.environ.get("SENSOR_POSITION_SPACING", "0"))
 SENSOR_MAX_POSITIONS = int(os.environ.get("SENSOR_MAX_POSITIONS", "32"))
+# Which cells the planner treats as important. "belief" (default): the lower confidence bound of the current belief is
+# at most the threshold. "truth": the ground-truth map of SELECTED_MAP is at most the threshold. Privileged information,
+# for diagnosing the expert only.
+CMA_IMPORTANCE_MASK = os.environ.get("CMA_IMPORTANCE_MASK", "belief")
+_TRUTH_MASKS = {}
+
+
+def _truth_importance_mask(threshold, n_cells):
+    key = (os.environ.get("SELECTED_MAP"), threshold)
+    if key not in _TRUTH_MASKS:
+        d = np.loadtxt(Path(__file__).resolve().parent / "csv" / f"map_{key[0]}_{os.environ.get('MAPTYPE', 'NAIP')}_grid_counts.csv",
+                       delimiter=",", skiprows=1)
+        keep = np.isclose(np.mod(d[:, 0], step), 0) & np.isclose(np.mod(d[:, 1], step), 0)
+        n = int(round(np.sqrt(n_cells)))
+        g = np.full((n, n), np.inf)
+        g[np.rint(d[keep, 1] / step).astype(int), np.rint(d[keep, 0] / step).astype(int)] = d[keep, 2]
+        _TRUTH_MASKS[key] = (g.ravel() <= threshold) if LCB else (g.ravel() >= threshold)
+    return _TRUTH_MASKS[key]
 
 # Per-axis initial CMA-ES step sizes for cma_es_refine_waypoints_3d, replacing a
 # single flat sigma0. Following Popovic et al. (2020)'s own step-size tuning
@@ -413,6 +432,8 @@ def importance_filter(mu, P, beta, threshold = 0.5, eps=1e-12):
 
         importance_mask = importance >= importance_threshold
 
+    if CMA_IMPORTANCE_MASK == "truth":
+        importance_mask = _truth_importance_mask(threshold, importance.size)
     if not np.any(importance_mask):
         importance_mask = np.ones_like(importance, dtype=bool)
 
