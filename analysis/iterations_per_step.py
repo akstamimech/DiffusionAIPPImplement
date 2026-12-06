@@ -24,8 +24,9 @@ import thesis_format_figures as T                                         # noqa
 import ral_figures as R                                                   # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-root = ROOT / "results" / "vast_iters"
-BUDGETS = [5, 10, 25, 50, 100, 200]
+import os
+root = ROOT / "results" / os.environ.get("ITER_SWEEP_DIR", "vast_iters")
+BUDGETS = [int(b) for b in os.environ.get("ITER_SWEEP_BUDGETS", "5,10,25,50,100,200").split(",")]
 
 
 def main():
