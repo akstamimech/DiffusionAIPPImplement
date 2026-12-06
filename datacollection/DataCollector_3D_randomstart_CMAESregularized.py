@@ -126,13 +126,37 @@ except ImportError:
 #     independent plan+refine+execute passes instead of one.
 
 step = 2.0
-RANKLIM = 16
+RANKLIM = int(os.environ.get("COLLECTOR_ROUNDS", "16"))
 BETA = 1.0
 alpha = 0.02
 utility_threshold = 0.3  # NAIP (LCB); the GRF/UCB value was 0.5
 planning_horizon = 8
 initial_map = 0
 mapcount = 60
+
+
+def _parse_maps(spec):
+    """'1-23' or '1,2,5-7' -> [1, ..., 23] / [1, 2, 5, 6, 7]"""
+    out = []
+    for part in spec.split(","):
+        part = part.strip()
+        if "-" in part:
+            a, b = part.split("-")
+            out.extend(range(int(a), int(b) + 1))
+        elif part:
+            out.append(int(part))
+    return out
+
+
+# COLLECTOR_MAPS overrides initial_map/mapcount with an explicit list of map ids, e.g. "1-23". Use it to keep the
+# validation and held-out evaluation maps out of the training data.
+MAP_IDS = _parse_maps(os.environ["COLLECTOR_MAPS"]) if os.environ.get("COLLECTOR_MAPS") else list(range(initial_map, initial_map + mapcount))
+mapcount = len(MAP_IDS)
+# Running without MPI on one large machine: COLLECTOR_SHARDS independent processes, COLLECTOR_SHARD = 0..SHARDS-1.
+# Each process claims the next unfinished (map, start) chain through an exclusive claim file next to the chunk, so the
+# chains are balanced over the processes; no process consolidates, compile_dataset_chunks.py combines the chunks after.
+COLLECTOR_SHARDS = int(os.environ.get("COLLECTOR_SHARDS", "0"))
+COLLECTOR_SHARD = int(os.environ.get("COLLECTOR_SHARD", "0"))
 samples_per_segment = 5
 # Scoring and advancing are deliberately different lengths along the same
 # simulated rollout (see execute_refined_candidate): EXECUTION_CHUNK_SCORING
@@ -1335,7 +1359,7 @@ def run_chain_and_record(
 def build_chain_tasks(xmin, xmax, ymin, ymax):
     """Every (map, start) chain of the collection, map-major, in a fixed order."""
     tasks = []
-    for selected_map in range(initial_map, initial_map + mapcount):
+    for selected_map in MAP_IDS:
         for start_index, (start_cx, start_cy) in enumerate(
             starts_for_map(selected_map, xmin, xmax, ymin, ymax)
         ):
@@ -1351,7 +1375,12 @@ def run_rank_tasks(mpi_rank, mpi_size, pool=None):
         lengthscale=GP_KERNEL_LENGTHSCALE,
     )
     tasks = build_chain_tasks(xmin, xmax, ymin, ymax)
-    my_tasks = assigned_tasks_for_rank(tasks, mpi_rank, mpi_size)
+    if COLLECTOR_SHARDS:
+        # every process walks all chains, starting at a different offset, and runs the ones it can claim
+        offset = (COLLECTOR_SHARD * len(tasks)) // COLLECTOR_SHARDS
+        my_tasks = tasks[offset:] + tasks[:offset]
+    else:
+        my_tasks = assigned_tasks_for_rank(tasks, mpi_rank, mpi_size)
     if mpi_rank == 0:
         print(
             f"{len(tasks)} chains ({mapcount} maps x {STARTS_PER_MAP} starts) over {mpi_size} ranks: "
@@ -1367,6 +1396,12 @@ def run_rank_tasks(mpi_rank, mpi_size, pool=None):
             print(f"[MPI {mpi_rank}/{mpi_size}] Map {selected_map}, start {start_index}: chunk exists, skipping (resume)", flush=True)
             chunk_paths.append(chunk_path)
             continue
+        if COLLECTOR_SHARDS:
+            chunk_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                os.close(os.open(str(chunk_path) + ".claim", os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            except FileExistsError:
+                continue                                      # another process has this chain
         if loaded_map != selected_map:
             pts = load_map(selected_map)
             true_map_flat = build_true_map_flat(pts, X_test)
@@ -1405,6 +1440,8 @@ def run_rank_tasks(mpi_rank, mpi_size, pool=None):
 
 def main():
     comm, mpi_rank, mpi_size = get_mpi_context()
+    if COLLECTOR_SHARDS:
+        comm, mpi_rank, mpi_size = None, COLLECTOR_SHARD, COLLECTOR_SHARDS
     if detect_mpi_launch_issue(os.environ, mpi_size):
         raise RuntimeError(
             "SLURM_NTASKS is greater than 1, but mpi4py sees MPI size 1. "
@@ -1426,7 +1463,7 @@ def main():
             f"SENSOR_POSITION_SPACING={os.environ['SENSOR_POSITION_SPACING']}, "
             f"SENSOR_ROWS_PER_POSITION={os.environ['SENSOR_ROWS_PER_POSITION']}, "
             f"SENSOR_MAX_POSITIONS={os.environ['SENSOR_MAX_POSITIONS']}, "
-            f"COLLECTOR_RESUME={COLLECTOR_RESUME}",
+            f"COLLECTOR_RESUME={COLLECTOR_RESUME}, maps={MAP_IDS}, shards={COLLECTOR_SHARDS}",
             flush=True,
         )
 
@@ -1447,7 +1484,7 @@ def main():
         gathered = comm.gather(local_chunk_paths, root=0)
         all_chunk_paths = [path for paths in gathered for path in paths] if mpi_rank == 0 else []
 
-    if mpi_rank == 0:
+    if mpi_rank == 0 and not COLLECTOR_SHARDS:
         consolidate_chunks(sorted(all_chunk_paths), final_dataset_path, delete_chunks=True)
 
 
