@@ -40,7 +40,8 @@ ROOT = Path(__file__).resolve().parents[1]
 root, csv = ROOT / "results" / "paper2", ROOT / "csv"
 XS = np.arange(0, 101, 2.0)
 FOUR = ["cmaes_200", "diffusion", "imitatetrans", "mdn"]
-NAME = {"cmaes_200": "CMA-ES (200 it.)", "diffusion": "MAD-AIPP", "imitatetrans": "ImitateTrans", "mdn": "MDN", "greedy": "Greedy", "lawnmower": "Lawnmower"}
+T.LOOK["cmaes_expert"] = ("CMA-ES (10 it.)", "#17becf", ":")              # the latency-tuned expert, next to the 200-iteration one
+NAME = {"cmaes_expert": "CMA-ES (10 it.)", "cmaes_200": "CMA-ES (200 it.)", "diffusion": "MAD-AIPP", "imitatetrans": "ImitateTrans", "mdn": "MDN", "greedy": "Greedy", "lawnmower": "Lawnmower"}
 
 
 def footprint(r):
@@ -91,6 +92,72 @@ def per_map(stage, maps=None):
     return {lab: {k: np.nanmean(v, axis=0) for k, v in mm.items()} for lab, mm in res.items()}
 
 
+def replan_events(stage, labels):
+    """label -> list of (mission time at which the planning call started, its duration in s), pooled over maps and seeds"""
+    ev = {}
+    for d, mid, lab, _ in flights(stage, labels=labels):
+        rp = np.loadtxt(d / f"map_{mid}_replans.csv", delimiter=",", skiprows=1, ndmin=2).reshape(-1, 2)
+        ov = np.loadtxt(d / f"map_{mid}_occupied_variance.csv", delimiter=",", skiprows=1, ndmin=2)
+        steps, wall = np.concatenate([[0.0], ov[:, 0]]), np.concatenate([[0.0], ov[:, 1]])
+        for ts, secs in rp:
+            start = float(np.interp(ts - 1, steps, wall))                 # the call is made at the start of step ts
+            if start <= 150.0:
+                ev.setdefault(lab, []).append((start, float(secs)))
+    return {k: np.array(v) for k, v in ev.items()}
+
+
+def variance_and_replans(rows, order, rename, stem, layout, dashed_200=True):
+    """left: occupied variance over clock time (as in the curves figure); right: every planning call, its start in the mission against its duration"""
+    from matplotlib.ticker import FuncFormatter, MultipleLocator
+    grid = np.linspace(0, 150.0, 301)
+    if layout == "2col":
+        fig, axes = plt.subplots(1, 2, figsize=(R.TEXT, 2.25), constrained_layout=True)
+    else:
+        fig, axes = plt.subplots(2, 1, figsize=(R.COL, 3.9), constrained_layout=True)
+    ax = axes[0]
+    lows = []
+    for lab in order:
+        m = T.curve_matrix(rows, lab, "_t", "_v", grid)
+        if m is None:
+            continue
+        name, col, ls = T.LOOK[lab]
+        ls = "--" if (dashed_200 and lab == "cmaes_200") else ls
+        mu, sd = 100 * m.mean(0), 100 * m.std(0)
+        ax.plot(grid, mu, color=col, ls=ls, lw=1.3, label=rename.get(lab, name), zorder=3)
+        ax.fill_between(grid, mu - sd, mu + sd, color=col, alpha=0.10, lw=0)
+        lows.append(np.min(mu - sd))
+    ax.axhline(40, color="0.35", ls=":", lw=1.0, zorder=1)
+    ax.set_ylim(5 * np.floor(min(lows) / 5), 100)
+    ax.set_xlim(0, 150)
+    ax.set_ylabel("Occupied variance left")
+    ax.set_xlabel("Clock time (s)")
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:.0f}%"))
+    ax.yaxis.set_major_locator(MultipleLocator(10))
+    R.light_grid(ax)
+    ax = axes[1]
+    ev = replan_events("B", [l for l in order if l != "lawnmower"])
+    rng = np.random.default_rng(0)
+    for lab in sorted(order, key=lambda l: -len(ev.get(l, []))):            # most frequent planners first, so the sparse experts stay visible
+        if lab not in ev:
+            continue
+        name, col, _ = T.LOOK[lab]
+        e = ev[lab]
+        sparse = lab.startswith("cmaes")
+        ax.scatter(e[:, 0], e[:, 1] * np.exp(rng.normal(0, 0.04, len(e))), s=11 if sparse else 5, color=col, alpha=0.8 if sparse else 0.3,
+                   lw=0.3 if sparse else 0, edgecolors="k" if sparse else "none", zorder=4 if sparse else 2, rasterized=True)
+        ax.plot([], [], marker="o", ls="", ms=3, color=col)
+        med = np.median(e[:, 1])
+        ax.axhline(med, color=col, lw=0.9, ls="-", alpha=0.9, zorder=3)
+    ax.set_yscale("log")
+    ax.set_xlim(0, 150)
+    ax.set_xlabel("Clock time (s)")
+    ax.set_ylabel("Planning time per replan (s)")
+    R.light_grid(ax)
+    h, l = axes[0].get_legend_handles_labels()
+    fig.legend(h, l, loc="outside upper center", ncol=len(l) if layout == "2col" else 3, frameon=False)
+    R.save(fig, stem)
+
+
 def main_table(rows, out_stem):
     tab = S.summary_table(rows, {**S.display_names(json.loads((root / "chosen_settings.json").read_text())), **NAME}, True)
     keep = tab[["planner", "maps", "flights", "auc_mean", "auc_std", "reached_60_pct", "final_occ_rmse_mean", "median_replan_s_mean", "n_replans_mean",
@@ -133,11 +200,13 @@ def main():
 
     # main comparison
     rows = S.load_stage(root, "B", 150.0, True, csv, chosen)
-    order = ["cmaes_200", "diffusion", "imitatetrans", "mdn", "greedy", "lawnmower"]
-    ren = {"cmaes_200": "CMA-ES (200 it.)", "diffusion": "MAD-AIPP", "greedy": "Greedy"}
+    order = ["cmaes_200", "cmaes_expert", "diffusion", "imitatetrans", "mdn", "greedy", "lawnmower"]
+    ren = {"cmaes_200": "CMA-ES (200 it.)", "cmaes_expert": "CMA-ES (10 it.)", "diffusion": "MAD-AIPP", "greedy": "Greedy"}
     for layout in ("1col", "2col"):
         R.curves(rows, order, out / f"curves_{layout}", 150.0, layout, dashed_200=True, rename=ren)
     T.fig14(rows, order, out / "fig14_thesis_format.png", 150.0, dashed_200=True)
+    for layout in ("1col", "2col"):
+        variance_and_replans(rows, order, ren, out / f"variance_replans_{layout}", layout)
     print(S.md(main_table(rows, out / "main_table").round(3)))
     same = [r for r in rows if r["label"] != "cmaes_200"] + S.load_stage(root, "B5900", 150.0, True, csv, chosen)
     print("same-machine check (5900X expert):")
