@@ -24,8 +24,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]                         # scripts/
 MODELS = HERE.parent                           # planners/imitatetrans_onnx
 p = argparse.ArgumentParser()
-p.add_argument("--name", default="new_imitate_1200")
-p.add_argument("--dataset", type=Path, default=ROOT / "HIGHOPT_DATASET_NAIP_141026.pt")
+p.add_argument("--name", default="allrows_imitate_350")
+p.add_argument("--dataset", type=Path, default=ROOT / "dataset_naip_allrows_100gen.pt")
 p.add_argument("--dir", type=Path, default=MODELS)
 p.add_argument("--n", type=int, default=1024)
 args = p.parse_args()

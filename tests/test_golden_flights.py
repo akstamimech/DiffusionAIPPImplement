@@ -36,7 +36,7 @@ COMMON_ENV = {
 PLANNERS = {
     "diffusion_onnx": {
         "script": "planners/diffusion_onnx/run.py",
-        "env": {"ONNX_MODEL": str(ROOT / "planners" / "diffusion_onnx" / "new_1200_fp32.onnx"), "ETA": "0.0"},
+        "env": {"ONNX_MODEL": str(ROOT / "planners" / "diffusion_onnx" / "allrows_1600_fp32.onnx"), "ETA": "0.0"},
         "scenarios": {
             "map5_seed1_90": {"SELECTED_MAP": "5", "RUN_SEED": "1", "TIMEALLOTED": "90"},
             "map12_seed7_130": {"SELECTED_MAP": "12", "RUN_SEED": "7", "TIMEALLOTED": "130", "START_X": "30.0", "START_Y": "60.0"},
@@ -68,7 +68,7 @@ PLANNERS = {
     # tests/test_mission.py checks that it agrees with the PyTorch policy it was exported from.
     "imitatetrans_onnx": {
         "script": "planners/imitatetrans_onnx/run.py",
-        "env": {"ONNX_MODEL": str(ROOT / "planners" / "imitatetrans_onnx" / "new_imitate_1200_fp32.onnx")},
+        "env": {"ONNX_MODEL": str(ROOT / "planners" / "imitatetrans_onnx" / "allrows_imitate_350_fp32.onnx")},
         "scenarios": {"map5_45": {"SELECTED_MAP": "5", "TIMEALLOTED": "45"}},
     },
     # No legacy script exists for the MDN planner: these goldens were recorded from the planner itself. RUN_SEED makes the
@@ -85,7 +85,7 @@ PLANNERS = {
     # sampled flight draws with numpy's generator (the PyTorch planner uses torch's), so it has a golden of its own.
     "mdn_onnx": {
         "script": "planners/mdn_onnx/run.py",
-        "env": {"ONNX_MODEL": str(ROOT / "planners" / "mdn_onnx" / "new_MDN_1200_fp32.onnx"), "RUN_SEED": "1"},
+        "env": {"ONNX_MODEL": str(ROOT / "planners" / "mdn_onnx" / "allrows_MDN_450_fp32.onnx"), "RUN_SEED": "1"},
         "scenarios": {
             "map5_45_argmax": {"SELECTED_MAP": "5", "TIMEALLOTED": "45", "MDN_SELECT": "argmax"},
             "map41_150_sample": {"SELECTED_MAP": "41", "TIMEALLOTED": "150", "MDN_SELECT": "sample"},

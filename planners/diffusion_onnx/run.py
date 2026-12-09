@@ -7,7 +7,7 @@ The simulator (map, belief, camera, drone, scoring, outputs) is the shared `sim`
 `aipp` mission. Only the planner is specific to this folder. Settings: see sim/flight.py (SELECTED_MAP, TIMEALLOTED,
 WALLCLOCK_SECONDS, ...) plus the planner's own below.
 
-    ONNX_MODEL, ONNX_DEPLOY_JSON   network and its constants (default: new_1200_int8.onnx, new_1200_deploy.json)
+    ONNX_MODEL, ONNX_DEPLOY_JSON   network and its constants (default: allrows_1600_int8.onnx, allrows_1600_deploy.json)
     ETA, DDIM_STEPS                sampler (default 0.0 = deterministic, all 20 steps)
     ORT_THREADS                    onnxruntime threads (default: onnxruntime's choice)
     RUN_SEED                       seed of the planner's initial noise (default 1121)
@@ -33,8 +33,8 @@ def main():
         output_prefix="diffusion_onnx", plot_label="Diffusion",
         selected_map=26, timealloted=4000, execution_chunk=40,
     )
-    model = Path(os.environ.get("ONNX_MODEL", str(HERE / "new_1200_int8.onnx")))
-    deploy_json = Path(os.environ.get("ONNX_DEPLOY_JSON", str(HERE / "new_1200_deploy.json")))
+    model = Path(os.environ.get("ONNX_MODEL", str(HERE / "allrows_1600_int8.onnx")))
+    deploy_json = Path(os.environ.get("ONNX_DEPLOY_JSON", str(HERE / "allrows_1600_deploy.json")))
     eta = float(os.environ.get("ETA", "0.0"))
     ddim_steps = int(os.environ["DDIM_STEPS"]) if os.environ.get("DDIM_STEPS") else None    # None = all T steps
     threads = int(os.environ["ORT_THREADS"]) if os.environ.get("ORT_THREADS") else None      # None = onnxruntime default

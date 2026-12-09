@@ -1,7 +1,7 @@
 """
 Quantize the exported fp32 ONNX diffusion denoiser to 16 bit and measure what it costs in accuracy.
 
-    python planners/diffusion_onnx/export/quantize_int16.py     ->  new_1200_int16.onnx
+    python planners/diffusion_onnx/export/quantize_int16.py     ->  allrows_1600_int16.onnx
 
 16-bit quantization is static (QDQ format): weights are int16 (per channel), activations uint16, and the activation
 ranges are calibrated on real inputs (noised expert waypoints at random diffusion steps, with real belief maps), so unlike
@@ -30,8 +30,8 @@ ROOT = HERE.parents[2]                         # scripts/
 TRAIN = ROOT / "training" / "diffusion"        # the network, its checkpoints and normalization code
 MODELS = HERE.parent                           # planners/diffusion_onnx: where the exported files live
 p = argparse.ArgumentParser()
-p.add_argument("--name", default="new_1200")
-p.add_argument("--dataset", type=Path, default=ROOT / "HIGHOPT_DATASET_NAIP_141026.pt")
+p.add_argument("--name", default="allrows_1600")
+p.add_argument("--dataset", type=Path, default=ROOT / "dataset_naip_allrows_100gen.pt")
 p.add_argument("--dir", type=Path, default=MODELS)
 p.add_argument("--n-calib", type=int, default=4096)
 p.add_argument("--n-eval", type=int, default=1024)

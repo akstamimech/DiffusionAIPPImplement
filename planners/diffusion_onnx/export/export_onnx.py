@@ -4,14 +4,13 @@ to ONNX (fp32), and write everything an external runtime needs to reproduce samp
 the normalization constants, noise schedule and coordinate bounds (deploy JSON) and a few real
 input/output test vectors.
 
-    python planners/diffusion_onnx/export/export_onnx.py   # new_1200.pth, trained on HIGHOPT_DATASET_NAIP_141026.pt
+    python planners/diffusion_onnx/export/export_onnx.py   # allrows_1600.pth (epoch 1600), trained on dataset_naip_allrows_100gen.pt
     python planners/diffusion_onnx/export/export_onnx.py --checkpoint planners/diffusion/checkpoints/other.pth --dataset OTHER_DATASET.pt --out planners/diffusion_onnx
 
 IMPORTANT: the training module derives its normalization constants (belief mean/variance centers and
 scales, total-variance stats) from the dataset the model was trained on, at import time. --dataset must
-be that dataset or the exported model will be fed wrongly scaled inputs. (new_1200.pth was matched to
-HIGHOPT_DATASET_NAIP_141026.pt by recomputing its training loss: 0.159 vs 0.154 recorded, against
-0.40 / 0.43 for the other candidate datasets.)
+be that dataset or the exported model will be fed wrongly scaled inputs. (allrows_1600.pth is epoch 1600 of the run trained
+on dataset_naip_allrows_100gen.pt, the checkpoint of the paper's main comparison.)
 
 Only the single denoising pass is exported. The DDIM sampling loop, the position-marker rendering and
 the cubic spline are described in the deploy JSON and implemented in onnx_sample_reference.py.
@@ -35,10 +34,10 @@ ROOT = HERE.parents[2]                       # scripts/
 TRAIN = ROOT / "training" / "diffusion"        # the network, its checkpoints and normalization code
 MODELS = HERE.parent                           # planners/diffusion_onnx: where the exported files live
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-parser.add_argument("--checkpoint", type=Path, default=ROOT / "planners" / "diffusion" / "checkpoints" / "new_1200.pth")
-parser.add_argument("--dataset", type=Path, default=ROOT / "HIGHOPT_DATASET_NAIP_141026.pt")
+parser.add_argument("--checkpoint", type=Path, default=ROOT / "planners" / "diffusion" / "checkpoints" / "allrows_1600.pth")
+parser.add_argument("--dataset", type=Path, default=ROOT / "dataset_naip_allrows_100gen.pt")
 parser.add_argument("--out", type=Path, default=MODELS)
-parser.add_argument("--name", default="new_1200")
+parser.add_argument("--name", default="allrows_1600")
 parser.add_argument("--opset", type=int, default=17)
 args = parser.parse_args()
 

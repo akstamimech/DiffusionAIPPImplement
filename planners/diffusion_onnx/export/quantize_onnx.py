@@ -3,7 +3,7 @@ Quantize the exported fp32 ONNX denoiser to INT8 and measure what it costs in ac
 
     python quantize_onnx.py                  # builds all variants, prints a comparison, writes <name>_int8.onnx (best)
 
-Variants (all built from planners/diffusion_onnx/<name>_fp32.onnx, calibrated on real HIGHOPT conditions):
+Variants (all built from planners/diffusion_onnx/<name>_fp32.onnx, calibrated on real conditions of --dataset):
   dyn_matmul : dynamic quantization of MatMul/Gemm weights only (convolutions stay fp32)
   dyn_all    : dynamic quantization including Conv
   static_mm  : static QDQ INT8 (weights per-channel, activations calibrated with MinMax)
@@ -32,8 +32,8 @@ ROOT = HERE.parents[2]                       # scripts/
 TRAIN = ROOT / "training" / "diffusion"        # the network, its checkpoints and normalization code
 MODELS = HERE.parent                           # planners/diffusion_onnx: where the exported files live
 p = argparse.ArgumentParser()
-p.add_argument("--name", default="new_1200")
-p.add_argument("--dataset", type=Path, default=ROOT / "HIGHOPT_DATASET_NAIP_141026.pt")
+p.add_argument("--name", default="allrows_1600")
+p.add_argument("--dataset", type=Path, default=ROOT / "dataset_naip_allrows_100gen.pt")
 p.add_argument("--dir", type=Path, default=MODELS)
 p.add_argument("--n-e2e", type=int, default=128)
 args = p.parse_args()

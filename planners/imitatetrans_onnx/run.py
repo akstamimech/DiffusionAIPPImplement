@@ -7,7 +7,7 @@ The simulator (map, belief, camera, drone, scoring, outputs) is the shared `sim`
 `aipp` mission. Only the planner is specific to this folder. Settings: see sim/flight.py (SELECTED_MAP, TIMEALLOTED,
 WALLCLOCK_SECONDS, ...) plus the planner's own below.
 
-    ONNX_MODEL, ONNX_DEPLOY_JSON   network and its constants (default: new_imitate_1200_int8.onnx, new_imitate_1200_deploy.json)
+    ONNX_MODEL, ONNX_DEPLOY_JSON   network and its constants (default: allrows_imitate_350_int8.onnx, allrows_imitate_350_deploy.json)
     ORT_THREADS                    onnxruntime threads (default: onnxruntime's choice)
 """
 import os
@@ -29,8 +29,8 @@ def main():
         output_prefix="imitate_trans_onnx", plot_label="Imitation (ONNX)",
         selected_map=55, timealloted=3000, execution_chunk=40,
     )
-    model = Path(os.environ.get("ONNX_MODEL", str(HERE / "new_imitate_1200_int8.onnx")))
-    deploy_json = Path(os.environ.get("ONNX_DEPLOY_JSON", str(HERE / "new_imitate_1200_deploy.json")))
+    model = Path(os.environ.get("ONNX_MODEL", str(HERE / "allrows_imitate_350_int8.onnx")))
+    deploy_json = Path(os.environ.get("ONNX_DEPLOY_JSON", str(HERE / "allrows_imitate_350_deploy.json")))
     threads = int(os.environ["ORT_THREADS"]) if os.environ.get("ORT_THREADS") else None      # None = onnxruntime default
 
     planner = ImitationOnnxPlanner(model, deploy_json, GRID, threads=threads)

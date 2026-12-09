@@ -18,9 +18,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]                         # scripts/
 MODELS = HERE.parent                           # planners/imitatetrans_onnx
 p = argparse.ArgumentParser()
-p.add_argument("--checkpoint", type=Path, default=ROOT / "planners" / "imitatetrans" / "checkpoints" / "new_imitate_1200.pth")
-p.add_argument("--dataset", type=Path, default=ROOT / "HIGHOPT_DATASET_NAIP_141026.pt")
-p.add_argument("--out", type=Path, default=MODELS / "new_imitate_1200_reference_cases.npz")
+p.add_argument("--checkpoint", type=Path, default=ROOT / "planners" / "imitatetrans" / "checkpoints" / "allrows_imitate_350.pth")
+p.add_argument("--dataset", type=Path, default=ROOT / "dataset_naip_allrows_100gen.pt")
+p.add_argument("--out", type=Path, default=MODELS / "allrows_imitate_350_reference_cases.npz")
 p.add_argument("--n", type=int, default=16)
 a = p.parse_args()
 os.environ["IMITATE_DATASET_PATH"] = str(a.dataset.resolve())
@@ -38,7 +38,7 @@ raw = torch.load(a.dataset, map_location="cpu", weights_only=False)
 rounds = raw["timestep"].numpy(); rng = np.random.default_rng(0)
 cand = np.flatnonzero(raw["parent_beam_index"].numpy() == 0)
 pick = []                                                             # spread over the 16 rounds
-for r in np.linspace(0, 15, a.n).astype(int):
+for r in np.linspace(0, int(rounds[cand].max()), a.n).astype(int):   # spread over the rounds the dataset has
     pool = cand[rounds[cand] == r]; pick.append(int(rng.choice(pool)))
 mean_map, var_map = raw["current_mean"][pick].float(), raw["current_var"][pick].float()
 pos_world = raw["current_position"][pick].float()

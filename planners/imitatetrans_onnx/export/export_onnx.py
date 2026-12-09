@@ -3,7 +3,7 @@ Export a trained imitation policy (ImitateTrans_headingremoved.WaypointPredictor
 external runtime needs to reproduce it: the normalization constants and coordinate bounds (deploy JSON) and a few real
 input/output test vectors.
 
-    python planners/imitatetrans_onnx/export/export_onnx.py     # new_imitate_1200.pth, normalized with HIGHOPT_DATASET_NAIP_141026.pt
+    python planners/imitatetrans_onnx/export/export_onnx.py     # allrows_imitate_350.pth (epoch 350), normalized with dataset_naip_allrows_100gen.pt
 
 IMPORTANT: the training module derives its normalization constants (belief mean/variance centers and scales,
 total-variance stats) from the dataset the model was trained on, at import time. --dataset must be that dataset or the
@@ -30,10 +30,10 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]                         # scripts/
 MODELS = HERE.parent                           # planners/imitatetrans_onnx: where the exported files live
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-parser.add_argument("--checkpoint", type=Path, default=ROOT / "planners" / "imitatetrans" / "checkpoints" / "new_imitate_1200.pth")
-parser.add_argument("--dataset", type=Path, default=ROOT / "HIGHOPT_DATASET_NAIP_141026.pt")
+parser.add_argument("--checkpoint", type=Path, default=ROOT / "planners" / "imitatetrans" / "checkpoints" / "allrows_imitate_350.pth")
+parser.add_argument("--dataset", type=Path, default=ROOT / "dataset_naip_allrows_100gen.pt")
 parser.add_argument("--out", type=Path, default=MODELS)
-parser.add_argument("--name", default="new_imitate_1200")
+parser.add_argument("--name", default="allrows_imitate_350")
 parser.add_argument("--opset", type=int, default=17)
 args = parser.parse_args()
 

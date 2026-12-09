@@ -2,15 +2,15 @@
 Reference runtime for the exported diffusion planner: numpy + onnxruntime only (no PyTorch).
 
     pip install numpy onnxruntime
-    python onnx_sample_reference.py --model new_1200_int8.onnx --selftest
+    python onnx_sample_reference.py --model allrows_1600_int8.onnx --selftest
 
 The ONNX file contains ONE denoising pass (predict the noise in the waypoints). Everything around it is
 here: input normalization, rendering the agent-position marker, the DDIM loop, denormalization to meters,
-and the cubic spline through the waypoints. All constants come from new_1200_deploy.json.
+and the cubic spline through the waypoints. All constants come from allrows_1600_deploy.json.
 
 Typical use on the robot (once per replan):
 
-    planner = Planner("new_1200_int8.onnx", "new_1200_deploy.json")
+    planner = Planner("allrows_1600_int8.onnx", "allrows_1600_deploy.json")
     waypoints, dense_path = planner.plan(mean_map, var_map, position_xyz)
         mean_map, var_map : float arrays [51, 51], rows = y, columns = x (the GP posterior mean and variance
                             on the 2 m grid over the 100 m x 100 m field)
@@ -146,9 +146,9 @@ def selftest(model, deploy, cases):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--model", default=str(HERE / "new_1200_int8.onnx"))
-    p.add_argument("--deploy", default=str(HERE / "new_1200_deploy.json"))
-    p.add_argument("--cases", default=str(HERE / "new_1200_reference_cases.npz"))
+    p.add_argument("--model", default=str(HERE / "allrows_1600_int8.onnx"))
+    p.add_argument("--deploy", default=str(HERE / "allrows_1600_deploy.json"))
+    p.add_argument("--cases", default=str(HERE / "allrows_1600_reference_cases.npz"))
     p.add_argument("--selftest", action="store_true")
     a = p.parse_args()
     if a.selftest:

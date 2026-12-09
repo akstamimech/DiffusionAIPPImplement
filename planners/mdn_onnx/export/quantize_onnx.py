@@ -24,7 +24,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]                         # scripts/
 MODELS = HERE.parent                           # planners/mdn_onnx
 p = argparse.ArgumentParser()
-p.add_argument("--name", default="new_MDN_1200")
+p.add_argument("--name", default="allrows_MDN_450")
 p.add_argument("--dir", type=Path, default=MODELS)
 p.add_argument("--n", type=int, default=1024)
 args = p.parse_args()

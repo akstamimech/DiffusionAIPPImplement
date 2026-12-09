@@ -3,7 +3,7 @@ Export a trained mixture density policy (training/mdn/MDN_periodic_eval_headingr
 write everything an external runtime needs to reproduce it: the normalization constants and coordinate bounds (deploy JSON) and
 a few real input/output test vectors.
 
-    python planners/mdn_onnx/export/export_onnx.py     # new_MDN_1200.pth, normalized with HIGHOPT_DATASET_NAIP_141026.pt
+    python planners/mdn_onnx/export/export_onnx.py     # allrows_MDN_450.pth (epoch 450); set MDN_DATASET_PATH=dataset_naip_allrows_100gen.pt
 
 ONE network call is the whole policy. It maps the belief maps, the position and the total variance to a Gaussian mixture over
 the 8 control waypoints and the file outputs
@@ -16,8 +16,9 @@ matter for the training loss. onnx_reference.py shows the few steps around the c
 choosing a component, denormalization, the cubic spline).
 
 IMPORTANT: the training module derives its normalization constants (belief mean/variance centers and scales, total-variance
-stats) from HIGHOPT_DATASET_NAIP_141026.pt, fixed in training/mdn/MDN_periodic_eval_headingremoved.py, at import time. A
-checkpoint trained against another dataset would be fed wrongly scaled inputs: change DATASET_PATH there first.
+stats) from the dataset in MDN_DATASET_PATH (default HIGHOPT_DATASET_NAIP_141026.pt, see
+training/mdn/MDN_periodic_eval_headingremoved.py), at import time. It must be the dataset the checkpoint was trained on, or the
+exported model is fed wrongly scaled inputs: allrows_MDN_450.pth needs MDN_DATASET_PATH=dataset_naip_allrows_100gen.pt.
 """
 # --- repo root on sys.path (this file lives in a sub-package) ---
 import sys as _sys
@@ -35,9 +36,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]                         # scripts/
 MODELS = HERE.parent                           # planners/mdn_onnx: where the exported files live
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-parser.add_argument("--checkpoint", type=Path, default=ROOT / "planners" / "mdn" / "checkpoints" / "new_MDN_1200.pth")
+parser.add_argument("--checkpoint", type=Path, default=ROOT / "planners" / "mdn" / "checkpoints" / "allrows_MDN_450.pth")
 parser.add_argument("--out", type=Path, default=MODELS)
-parser.add_argument("--name", default="new_MDN_1200")
+parser.add_argument("--name", default="allrows_MDN_450")
 parser.add_argument("--opset", type=int, default=17)
 args = parser.parse_args()
 

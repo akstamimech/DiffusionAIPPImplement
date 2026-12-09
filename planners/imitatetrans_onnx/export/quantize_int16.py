@@ -1,7 +1,7 @@
 """
 Quantize the exported fp32 ONNX imitation policy to 16 bit and measure what it costs in accuracy.
 
-    python planners/imitatetrans_onnx/export/quantize_int16.py     ->  new_imitate_1200_int16.onnx
+    python planners/imitatetrans_onnx/export/quantize_int16.py     ->  allrows_imitate_350_int16.onnx
 
 16-bit quantization is static (QDQ format): weights are int16 (per channel), activations uint16, and the activation
 ranges are calibrated on real belief states, so unlike the dynamic INT8 files this needs the dataset. It uses the
@@ -26,8 +26,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]                         # scripts/
 MODELS = HERE.parent                           # planners/imitatetrans_onnx
 p = argparse.ArgumentParser()
-p.add_argument("--name", default="new_imitate_1200")
-p.add_argument("--dataset", type=Path, default=ROOT / "HIGHOPT_DATASET_NAIP_141026.pt")
+p.add_argument("--name", default="allrows_imitate_350")
+p.add_argument("--dataset", type=Path, default=ROOT / "dataset_naip_allrows_100gen.pt")
 p.add_argument("--dir", type=Path, default=MODELS)
 p.add_argument("--n-calib", type=int, default=2048)
 p.add_argument("--n-eval", type=int, default=1024)

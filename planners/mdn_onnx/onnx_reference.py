@@ -2,19 +2,19 @@
 Reference runtime for the exported mixture density (MDN) planner: numpy + onnxruntime only (no PyTorch).
 
     pip install numpy onnxruntime
-    python onnx_reference.py --model new_MDN_1200_int8.onnx --selftest
+    python onnx_reference.py --model allrows_MDN_450_int8.onnx --selftest
 
 The ONNX file contains the WHOLE network: one call maps the belief to a Gaussian mixture over the 8 control waypoints, given as
 K = 4 candidate trajectories and a weight for each (pi = softmax of the logits). A plan is ONE of the candidates:
   "argmax"  the most likely one (deterministic)
   "sample"  one drawn with probability pi (what the PyTorch planner does by default); needs a random generator
 Everything around the call is here: input normalization, rendering the agent-position marker, choosing the component,
-denormalization to meters, and the cubic spline through the waypoints. All constants come from new_MDN_1200_deploy.json.
+denormalization to meters, and the cubic spline through the waypoints. All constants come from allrows_MDN_450_deploy.json.
 The per-component scales of the mixture are not exported: they only matter for training.
 
 Typical use on the robot (once per replan):
 
-    planner = Planner("new_MDN_1200_int8.onnx", "new_MDN_1200_deploy.json")
+    planner = Planner("allrows_MDN_450_int8.onnx", "allrows_MDN_450_deploy.json")
     waypoints, dense_path = planner.plan(mean_map, var_map, position_xyz, select="sample", rng=np.random.default_rng(1))
         mean_map, var_map : float arrays [51, 51], rows = y, columns = x (the GP posterior mean and variance
                             on the 2 m grid over the 100 m x 100 m field)
@@ -150,9 +150,9 @@ def selftest(model, deploy, cases, return_pi_errors=False):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--model", default=str(HERE / "new_MDN_1200_int8.onnx"))
-    p.add_argument("--deploy", default=str(HERE / "new_MDN_1200_deploy.json"))
-    p.add_argument("--cases", default=str(HERE / "new_MDN_1200_reference_cases.npz"))
+    p.add_argument("--model", default=str(HERE / "allrows_MDN_450_int8.onnx"))
+    p.add_argument("--deploy", default=str(HERE / "allrows_MDN_450_deploy.json"))
+    p.add_argument("--cases", default=str(HERE / "allrows_MDN_450_reference_cases.npz"))
     p.add_argument("--selftest", action="store_true")
     a = p.parse_args()
     if a.selftest:
